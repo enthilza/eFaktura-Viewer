@@ -21,7 +21,10 @@ internal sealed record Attachment(string Name, XElement Element)
 
 internal sealed class Invoice
 {
-    internal const int MaxBytes = 30 * 1024 * 1024;
+    // Zberne tovarove faktury maju desattisice poloziek. Limity chrania pamat pocitaca, nie su
+    // obmedzenim BIS: 100 000 poloziek FMCG ma priblizne 180 MB XML a pri nahlade asi 3 GB pamate.
+    internal const int MaxBytes = 256 * 1024 * 1024;
+    internal const int MaxLines = 100000;
     // Prefixy cbc/cac si moze dodavatel pomenovat inak; rozhoduje URI namespace.
     internal static readonly XNamespace C = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2";
     internal static readonly XNamespace A = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2";
@@ -35,6 +38,9 @@ internal sealed class Invoice
     // Samotna priloha ani lubovolna vlastnost nedokazuju FMCG. Oznacenie viazeme na znamy slovnik doplnkov.
     internal bool Extended => Root.Descendants(A + "AdditionalItemProperty").Any(x => Properties.Value.ContainsKey(Value(x, "Name")));
     internal List<Attachment> Attachments { get; }
+    // Ostatne vlozene subory (tabulky, texty, obrazky) nezobrazujeme; otvara ich aplikacia Windows.
+    internal List<EmbeddedFile> Files { get; }
+    const string TooLarge = "XML presahuje limit 256 MB.";
     internal IEnumerable<XElement> Lines => Root.Elements(A + (Credit ? "CreditNoteLine" : "InvoiceLine"));
     internal byte[] Source { get; }
     internal string Path { get; }
@@ -60,14 +66,14 @@ internal sealed class Invoice
         // Cely nahlad vychadza z jednej nacitanej kopie bajtov. Zdroj neotvarame na zapis
         // a FileShare.Delete dovoluje inemu programu subor premenovat alebo nahradit.
         using var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-        if (f.Length > MaxBytes) throw new InvalidDataException("XML presahuje limit 30 MB.");
+        if (f.Length > MaxBytes) throw new InvalidDataException(TooLarge);
         using var m = new MemoryStream(); var buffer = new byte[65536]; int n;
-        while ((n = f.Read(buffer)) > 0) { token.ThrowIfCancellationRequested(); if (m.Length + n > MaxBytes) throw new InvalidDataException("XML presahuje limit 30 MB."); m.Write(buffer, 0, n); }
+        while ((n = f.Read(buffer)) > 0) { token.ThrowIfCancellationRequested(); if (m.Length + n > MaxBytes) throw new InvalidDataException(TooLarge); m.Write(buffer, 0, n); }
         return Parse(m.ToArray(), path);
     }
     internal static Invoice Parse(byte[] bytes, string path = "")
     {
-        if (bytes.Length > MaxBytes) throw new InvalidDataException("XML presahuje limit 30 MB.");
+        if (bytes.Length > MaxBytes) throw new InvalidDataException(TooLarge);
         using var stream = new MemoryStream(bytes);
         // Zakaz DTD patri do parsera: hladanie textu DOCTYPE by sa dalo obist inym kodovanim.
         // Resolver je vypnuty, aby XML nemohlo citat dalsie lokalne subory ani pristupovat na siet.
@@ -83,11 +89,14 @@ internal sealed class Invoice
         IsInvoice = (Root.Name == XName.Get("Invoice", "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2") || Root.Name == XName.Get("CreditNote", "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2")) &&
             (Value(Root, "CustomizationID") == Profile || Value(Root, "CustomizationID").StartsWith(Profile + "#", StringComparison.Ordinal));
         // Limit je ochrana desktopoveho nahladu, nie obmedzenie BIS. Nadlimitny doklad odmietneme cely,
-        // pretoze tiche zobrazenie iba prvych 2000 poloziek by vyzeralo ako uplna faktura.
-        if (IsInvoice && Lines.Take(2001).Count() > 2000) throw new InvalidDataException("Faktúra presahuje limit 2000 položiek.");
+        // pretoze tiche zobrazenie iba casti poloziek by vyzeralo ako uplna faktura.
+        if (IsInvoice && Lines.Take(MaxLines + 1).Count() > MaxLines) throw new InvalidDataException("Faktúra presahuje limit " + MaxLines.ToString("#,0", CultureInfo.InvariantCulture).Replace(',', '\u00a0') + " položiek.");
         Attachments = Root.Elements(A + "AdditionalDocumentReference").SelectMany(x => x.Elements(A + "Attachment")).SelectMany(x => x.Elements(C + "EmbeddedDocumentBinaryObject"))
             .Where(x => string.Equals((string?)x.Attribute("mimeCode"), "application/pdf", StringComparison.OrdinalIgnoreCase))
             .Select((x, i) => new Attachment((string?)x.Attribute("filename") ?? $"Príloha {i + 1}.pdf", x)).ToList();
+        Files = Root.Elements(A + "AdditionalDocumentReference").SelectMany(x => x.Elements(A + "Attachment")).SelectMany(x => x.Elements(C + "EmbeddedDocumentBinaryObject"))
+            .Where(x => !string.Equals((string?)x.Attribute("mimeCode"), "application/pdf", StringComparison.OrdinalIgnoreCase))
+            .Select((x, i) => new EmbeddedFile(EmbeddedFiles.SafeName((string?)x.Attribute("filename"), (string?)x.Attribute("mimeCode"), i + 1), (string?)x.Attribute("mimeCode") ?? "", x)).ToList();
     }
     static readonly Lazy<Dictionary<string, (string Label, bool Date)>> Properties = new(() =>
     {

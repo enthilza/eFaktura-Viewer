@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Xml.Linq;
 using MigraDoc.DocumentObjectModel;
 using MigraDoc.DocumentObjectModel.Tables;
@@ -14,6 +14,9 @@ internal static partial class InvoicePdf
     static readonly Color Line = Color.FromRgb(225, 227, 230);
     static readonly Color PaperPanel = Color.FromRgb(246, 247, 248);
 
+    // MigraDoc spracuva jednu velmi dlhu tabulku coraz pomalsie (50 000 riadkov 105 s).
+    // Po castiach rastie cas linearne (14 s); hlavicka sa pri novej casti zopakuje aj uprostred strany.
+    internal const int ItemsPerTable = 500;
     internal static byte[] Create(Invoice invoice, CancellationToken token)
     {
         var d = new Document(); d.Info.Title = (invoice.Credit ? "Dobropis " : "Faktúra ") + invoice.Number;
@@ -62,7 +65,9 @@ internal static partial class InvoicePdf
         Table? items = null;
         foreach (var line in invoice.Lines)
         {
-            token.ThrowIfCancellationRequested(); items ??= Items(s, invoice.Currency);
+            token.ThrowIfCancellationRequested();
+            if (items != null && items.Rows.Count > ItemsPerTable) items = null;
+            items ??= Items(s, invoice.Currency);
             var item = line.Element(A + "Item"); var price = line.Element(A + "Price");
             var q = line.Element(C + (invoice.Credit ? "CreditedQuantity" : "InvoicedQuantity"));
             var row = DataRow(items); var name = Value(item, "Name");

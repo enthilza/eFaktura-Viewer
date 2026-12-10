@@ -64,11 +64,11 @@ internal static class ReviewTests
         byte[] oversized;
         using (var document = new PdfSharp.Pdf.PdfDocument())
         {
-            for (int i = 0; i < 1001; i++) document.AddPage();
+            for (int i = 0; i <= PdfView.MaxPages; i++) document.AddPage();
             using var stream = new MemoryStream(); document.Save(stream, false); oversized = stream.ToArray();
         }
         var limitRejected = false;
-        try { using var unused = await PdfView.Open(oversized); } catch (PdfPageLimitException e) { limitRejected = e.Message.Contains("1001"); }
+        try { using var unused = await PdfView.Open(oversized); } catch (PdfPageLimitException e) { limitRejected = e.Message.Contains((PdfView.MaxPages + 1).ToString()); }
         Check(limitRejected, "Nadlimitne PDF ma vlastne zrozumitelne hlasenie");
         var testFile = Path.Combine(examples, "01_zaklad.xml");
         // Skutocna WPF udalost z horneho tlacidla musi posunut viacstranovy dokument,
@@ -121,7 +121,7 @@ internal static class ReviewTests
         overLimitXml.Descendants(Invoice.C + "EmbeddedDocumentBinaryObject").First().Value = Convert.ToBase64String(oversized);
         var overLimitPath = Path.Combine(output, "review-1001.xml"); overLimitXml.Save(overLimitPath);
         await window.OpenPath(overLimitPath); await window.TestSelectSource(1);
-        Check(window.HasPdf && window.StatusForTest.Contains("1001") && !window.FirstPageRendered && window.EmptyTitle.Length > 0, "Nadlimitne PDF zostane na export a zobrazi sa XML strom");
+        Check(window.HasPdf && window.StatusForTest.Contains((PdfView.MaxPages + 1).ToString()) && !window.FirstPageRendered && window.EmptyTitle.Length > 0, "Nadlimitne PDF zostane na export a zobrazi sa XML strom");
         await window.OpenPath(testFile);
         await window.RenderGateForTest.WaitAsync();
         Task pending;

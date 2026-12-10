@@ -162,6 +162,7 @@ internal static class SelfTest
         await ReviewTests.Run(output, examples, checks);
         await UpdateTransportTests.Run(output, checks);
         await PdfLayoutTests.Run(output, examples, checks);
+        await AttachmentTests.Run(output, examples, checks);
         Check(originals.All(x => x.Value.SequenceEqual(SHA256.HashData(File.ReadAllBytes(x.Key)))), "Vstupne súbory zostali nezmenene");
         if (!canRender) foreach (var p in Directory.GetFiles(output, "viewer-*.png")) File.Delete(p);
         window.Close();

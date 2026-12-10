@@ -43,7 +43,7 @@ internal static class VisualStyle
     static readonly Dictionary<string, string> Paths = new()
     {
         ["theme"] = "M12,3 A9,9 0 1 0 21,12 A7,7 0 0 1 12,3 Z", ["update"] = "M20,9 A8,8 0 1 0 20,15 M20,3 L20,9 L14,9",
-        ["close"] = "M6,6 L18,18 M18,6 L6,18", ["left"] = "M15,5 L8,12 L15,19", ["right"] = "M9,5 L16,12 L9,19",
+        ["close"] = "M6,6 L18,18 M18,6 L6,18", ["attach"] = "M17,11 L10,18 A4,4 0 0 1 4.5,12.5 L12,5 A2.8,2.8 0 0 1 16,9 L9,16 A1.2,1.2 0 0 1 7,14 L13.5,7.5", ["left"] = "M15,5 L8,12 L15,19", ["right"] = "M9,5 L16,12 L9,19",
         ["height"] = "M4,3 L20,3 M4,21 L20,21 M12,6 L12,18 M8,10 L12,6 L16,10 M8,14 L12,18 L16,14",
         ["width"] = "M3,4 L3,20 M21,4 L21,20 M6,12 L18,12 M10,8 L6,12 L10,16 M14,8 L18,12 L14,16",
         ["plus"] = "M5,12 L19,12 M12,5 L12,19", ["minus"] = "M5,12 L19,12", ["more"] = "M4,11 L4,13 M12,11 L12,13 M20,11 L20,13",

@@ -28,7 +28,7 @@ internal sealed partial class ViewerWindow : Window
     readonly TextBlock badge = new() { FontSize = 10, FontWeight = FontWeights.Medium, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(8, 0, 8, 0) };
     readonly ComboBox sources = new() { Height = 34, Margin = new Thickness(8, 0, 8, 8), Visibility = Visibility.Collapsed };
     readonly CheckBox embeddedSwitch = new() { Content = "Vložené PDF", IsEnabled = false, Opacity = .4, Margin = new Thickness(16, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center, ToolTip = "Zobraziť pôvodné PDF uložené v XML" };
-    readonly Button fitHeightButton, fitWidthButton, updateButton, renameButton;
+    readonly Button fitHeightButton, fitWidthButton, updateButton, renameButton, attachmentsButton;
     readonly TextBlock updateDot = new() { Text = "•", Margin = new Thickness(5, 0, 0, 0), Visibility = Visibility.Collapsed };
     readonly TreeView tree = new() { BorderThickness = new Thickness(0), Padding = new Thickness(12) };
     readonly StackPanel xmlPanel = new();
@@ -111,7 +111,8 @@ internal sealed partial class ViewerWindow : Window
         viewing.Children.Add(fitHeightButton); viewing.Children.Add(fitWidthButton);
         viewing.Children.Add(CreateZoomControl());
         renameButton = VisualStyle.Button("rename", "Premenuj", "Premenuje všetky FA tak, že dá do názvu súboru názov dodávateľa", () => _ = RenameInvoices());
-        viewing.Children.Add(renameButton); viewing.Children.Add(embeddedSwitch);
+        attachmentsButton = CreateAttachmentsButton();
+        viewing.Children.Add(renameButton); viewing.Children.Add(attachmentsButton); viewing.Children.Add(embeddedSwitch);
         Grid.SetRow(sources, 3); Grid.SetColumnSpan(sources, 2); header.Children.Add(sources);
         InitializeWorkflows();
         PreviewMouseLeftButtonDown += (_, e) =>
@@ -207,7 +208,7 @@ internal sealed partial class ViewerWindow : Window
         // brani starsiemu vysledku, aby po await prepisal novsi dokument v tom istom okne.
         var id = ++sequence; request.Cancel(); request.Dispose(); request = new(); var token = request.Token;
         files.Clear(); counter.Text = ""; dock.Visibility = Visibility.Collapsed; directoryWarning = ""; currentPath = null; invoice = null; ClearPdf(); tree.Items.Clear(); showingXml = false; badge.Text = "";
-        workflowDirectory = null; RefreshWorkflowButtons();
+        workflowDirectory = null; RefreshWorkflowButtons(); RefreshAttachmentsButton();
         filename.Text = Path.GetFileName(path); Title = filename.Text + " — eFaktúra Viewer"; status.Text = "Načítavam dokument…";
         sourceChanging = true; sources.Items.Clear(); embeddedSwitch.IsChecked = false; embeddedSwitch.IsEnabled = false; sources.Visibility = Visibility.Collapsed; sourceChanging = false;
         try
@@ -232,7 +233,7 @@ internal sealed partial class ViewerWindow : Window
             var loaded = await Task.Run(() => Invoice.Load(loadPath, token), token);
             if (id != sequence || closed) return; invoice = loaded; RefreshWorkflows();
             if (!loaded.IsInvoice) { ShowTree(loaded.Xml.Root, "Toto nie je eFaktúra."); status.Text = directoryWarning.Length > 0 ? directoryWarning : "XML štruktúra  •  Pravé tlačidlo: nástroje a ďalší súbor"; return; }
-            badge.Text = loaded.Extended ? "BIS3 · ROZŠÍRENÝ FMCG" : "BIS3 · ZÁKLADNÝ";
+            badge.Text = loaded.Extended ? "BIS3 · ROZŠÍRENÝ FMCG" : "BIS3 · ZÁKLADNÝ"; RefreshAttachmentsButton();
             sourceChanging = true; foreach (var a in loaded.Attachments) sources.Items.Add(a.Name); sources.SelectedIndex = loaded.Attachments.Count > 0 ? 0 : -1; embeddedSwitch.IsEnabled = loaded.Attachments.Count > 0; sourceChanging = false;
             // PDF priloha nemusi zodpovedat XML ani byt fakturou. Pri novom subore vzdy zaciname generovanym nahladom.
             await SelectSource(0);
@@ -256,7 +257,16 @@ internal sealed partial class ViewerWindow : Window
             if (index == 0)
             {
                 await generation.WaitAsync(token);
-                try { bytes = await Task.Run(() => InvoicePdf.Create(doc, token), token); }
+                try
+                {
+                    bytes = await Task.Run(() =>
+                    {
+                        var created = InvoicePdf.Create(doc, token);
+                        // Model velkej zbernej faktury ma stovky MB. Uvolnime ho hned, nie az pri dalsom nahodnom zbere.
+                        if (created.Length > 1024 * 1024) { System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce; GC.Collect(); }
+                        return created;
+                    }, token);
+                }
                 finally { generation.Release(); }
             }
             else bytes = await Task.Run(() => doc.Attachments[index - 1].Read(), token);
@@ -275,8 +285,11 @@ internal sealed partial class ViewerWindow : Window
             badge.Text = (doc.Extended ? "BIS3 · ROZŠÍRENÝ FMCG" : "BIS3 · ZÁKLADNÝ") + (index == 0 ? "  /  Z XML" : "  /  VLOŽENÉ PDF");
             for (uint i = 0; i < pdf.Document.PageCount; i++)
             {
-                using var page = pdf.Document.GetPage(i); var image = new Image { Stretch = Stretch.Fill };
-                var frame = new Border { Background = Brushes.White, Margin = new Thickness(10, 8, 10, 12), Child = image, Tag = page.Size.Height / page.Size.Width, Effect = new DropShadowEffect { BlurRadius = 12, ShadowDepth = 2, Opacity = .17 } };
+                // Generovany nahlad je vzdy A4; pri tisickach stran setrime volanie PDF komponentu za kazdu stranu.
+                double ratio = 297.0 / 210;
+                if (index != 0) { using var page = pdf.Document.GetPage(i); ratio = page.Size.Height / page.Size.Width; }
+                var image = new Image { Stretch = Stretch.Fill };
+                var frame = new Border { Background = Brushes.White, Margin = new Thickness(10, 8, 10, 12), Child = image, Tag = ratio, Effect = new DropShadowEffect { BlurRadius = 12, ShadowDepth = 2, Opacity = .17 } };
                 images.Add(image); paper.Add(frame); pages.Children.Add(frame);
             }
             LayoutPages(); scroll.ScrollToTop(); status.Text = directoryWarning; await RenderVisible();
@@ -403,6 +416,7 @@ internal sealed partial class ViewerWindow : Window
         {
             Item("Vygenerované PDF", () => _ = SelectSource(0));
             for (int i = 0; i < invoice.Attachments.Count; i++) { var index = i + 1; Item("Vložené PDF: " + invoice.Attachments[i].Name, () => _ = SelectSource(index)); }
+            foreach (var file in invoice.Files) Item("Otvoriť prílohu: " + file.Name, () => _ = OpenAttachment(file));
         }
         Item("XML štruktúra", () => { if (invoice != null) ShowTree(invoice.Root, invoice.IsInvoice ? "Údaje XML" : "Toto nie je eFaktúra."); }, invoice != null);
         Item("Uložiť zobrazené PDF…   Ctrl+S", SavePdf, pdfBytes != null);

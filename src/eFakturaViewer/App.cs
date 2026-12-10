@@ -48,6 +48,8 @@ internal sealed class App : Application
             var failed = args.FirstOrDefault() == "--update-failed";
             var window = new ViewerWindow(failed ? args.Skip(1).FirstOrDefault() : args.FirstOrDefault()); app.MainWindow = window; window.Show();
             _ = Task.Run(Updates.Cleanup);
+            // Kopie priloh otvorenych v inych aplikaciach uprace az neskorsie spustenie.
+            _ = Task.Run(() => EmbeddedFiles.Cleanup(EmbeddedFiles.Root, TimeSpan.FromDays(1)));
             if (failed) AppDialog.Info(window, "Aktualizácia sa nepodarila", "Aktualizáciu sa nepodarilo dokončiť. Bola spustená dostupná verzia aplikácie. Podrobnosti sú v update-error.txt v priečinku nastavení aplikácie.");
         };
         return app.Run();
