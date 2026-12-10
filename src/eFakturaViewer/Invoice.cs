@@ -38,7 +38,7 @@ internal sealed class Invoice
     // Samotna priloha ani lubovolna vlastnost nedokazuju FMCG. Oznacenie viazeme na znamy slovnik doplnkov.
     internal bool Extended => Root.Descendants(A + "AdditionalItemProperty").Any(x => Properties.Value.ContainsKey(Value(x, "Name")));
     internal List<Attachment> Attachments { get; }
-    // Ostatne vlozene subory (tabulky, texty, obrazky) nezobrazujeme; otvara ich aplikacia Windows.
+    // Vsetky vlozene dokumenty vratane PDF; zo zoznamu ich otvara asociovana aplikacia Windows.
     internal List<EmbeddedFile> Files { get; }
     const string TooLarge = "XML presahuje limit 256 MB.";
     internal IEnumerable<XElement> Lines => Root.Elements(A + (Credit ? "CreditNoteLine" : "InvoiceLine"));
@@ -95,7 +95,6 @@ internal sealed class Invoice
             .Where(x => string.Equals((string?)x.Attribute("mimeCode"), "application/pdf", StringComparison.OrdinalIgnoreCase))
             .Select((x, i) => new Attachment((string?)x.Attribute("filename") ?? $"Príloha {i + 1}.pdf", x)).ToList();
         Files = Root.Elements(A + "AdditionalDocumentReference").SelectMany(x => x.Elements(A + "Attachment")).SelectMany(x => x.Elements(C + "EmbeddedDocumentBinaryObject"))
-            .Where(x => !string.Equals((string?)x.Attribute("mimeCode"), "application/pdf", StringComparison.OrdinalIgnoreCase))
             .Select((x, i) => new EmbeddedFile(EmbeddedFiles.SafeName((string?)x.Attribute("filename"), (string?)x.Attribute("mimeCode"), i + 1), (string?)x.Attribute("mimeCode") ?? "", x)).ToList();
     }
     static readonly Lazy<Dictionary<string, (string Label, bool Date)>> Properties = new(() =>

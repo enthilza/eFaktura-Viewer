@@ -1,9 +1,9 @@
-# eFaktura Viewer 1.3.0
+# eFaktura Viewer 1.3.1
 
-Zberné faktúry s desaťtisícmi položiek a otváranie príloh iných typov než PDF.
+Rýchle otvorenie dlhých faktúr a zoznam všetkých vložených dokumentov.
 
-- Limit položiek sa zvýšil z 2 000 na 100 000, limit veľkosti XML z 30 MB na 256 MB a náhľad zobrazí až 10 000 strán.
-- Generovanie náhľadu veľkých faktúr je výrazne rýchlejšie: 50 000 položiek približne 14 sekúnd namiesto 105. Pri veľmi dlhých faktúrach sa hlavička tabuľky po každých 500 položkách zopakuje aj uprostred strany.
-- Veľká faktúra potrebuje viac pamäte, pri 50 000 položkách približne 2 až 3 GB.
-- Nové tlačidlo **Prílohy** vypíše vložené súbory iných typov než PDF (TXT, XLS/XLSX, Word a ďalšie). Kliknutím sa príloha otvorí v aplikácii, ktorú má pre daný typ nastavenú Windows.
-- Príloha sa otvára ako dočasná kopia iba na čítanie s označením pôvodu z internetu. Spustiteľné a systémové typy súborov sa neotvárajú. Zdrojové XML sa nemení.
+- Faktúra s viac než 500 položkami sa otvorí náhľadom prvých 5 strán, takže je k dispozícii takmer okamžite.
+- Celá faktúra sa načíta až pri posune za piatu stranu. Počas prípravy sa na ďalšej strane zobrazuje koliesko s textom „Načítavam celú faktúru…“ a obraz po dočítaní zostane na mieste.
+- Uloženie PDF a tlač vždy použijú celý dokument, nikdy iba rýchly náhľad.
+- Pri listovaní medzi faktúrami sa príprava celej faktúry preruší.
+- Tlačidlo **Všetky vložené dokumenty** za prepínačom **Vložené PDF** nahrádza tlačidlo Prílohy. Zobrazí zoznam všetkých priložených dokumentov vrátane PDF; dvojklikom sa dokument otvorí v aplikácii priradenej vo Windows.

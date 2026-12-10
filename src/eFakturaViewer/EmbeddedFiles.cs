@@ -5,6 +5,16 @@ namespace eFakturaViewer;
 
 internal sealed record EmbeddedFile(string Name, string Mime, XElement Element)
 {
+    // Velkost odhadujeme z dlzky base64, aby zoznam nemusel dekodovat kazdy dokument.
+    internal string Description
+    {
+        get
+        {
+            var extension = Path.GetExtension(Name).TrimStart('.').ToUpperInvariant(); double bytes = Element.Value.Length * 3.0 / 4;
+            var size = bytes < 1024 * 1024 ? Math.Max(1, Math.Round(bytes / 1024)).ToString("0") + " kB" : (bytes / 1024 / 1024).ToString("0.0", System.Globalization.CultureInfo.GetCultureInfo("sk-SK")) + " MB";
+            return (extension.Length > 0 ? extension : "Neznámy typ") + "  ·  približne " + size;
+        }
+    }
     internal byte[] Read()
     {
         // Rovnako ako pri PDF dekodujeme az na poziadanie; chybna priloha neblokuje nahlad faktury.

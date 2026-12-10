@@ -53,7 +53,8 @@ internal static class AttachmentTests
         doc.Descendants(C + "EmbeddedDocumentBinaryObject").Last().Value = "%%%";
         var path = Path.Combine(output, "prilohy.xml"); doc.Save(path); var sourceHash = System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path));
         var invoice = Invoice.Load(path, CancellationToken.None);
-        Check(invoice.Attachments.Count == 1 && invoice.Files.Select(x => x.Name).SequenceEqual(["poznamka.txt", "Príloha 2.xls", "nastroj.exe", "zle.txt"]), "PDF zostava v nahlade, ostatne prilohy su v samostatnom zozname");
+        Check(invoice.Attachments.Count == 1 && invoice.Files.Select(x => x.Name).SequenceEqual(["ukazka.pdf", "poznamka.txt", "Príloha 3.xls", "nastroj.exe", "zle.txt"]) && invoice.Files[1].Description.StartsWith("TXT"), "Zoznam vlozenych dokumentov obsahuje PDF aj ostatne typy");
+        invoice.Files.RemoveAt(0);
         var root = Path.Combine(output, "prilohy-" + Guid.NewGuid().ToString("N"));
         var extracted = EmbeddedFiles.Extract(invoice.Files[0], root);
         Check(File.ReadAllBytes(extracted).SequenceEqual(text) && Path.GetFileName(extracted) == "poznamka.txt" && Path.GetFullPath(extracted).StartsWith(Path.GetFullPath(root) + Path.DirectorySeparatorChar) && File.GetAttributes(extracted).HasFlag(FileAttributes.ReadOnly), "Priloha sa rozbali bez zmeny bajtov do vlastneho docasneho priecinka iba na citanie");
@@ -70,11 +71,41 @@ internal static class AttachmentTests
         var window = new ViewerWindow(null); window.Show();
         try
         {
+            // Dlha faktura: najprv rychly nahlad piatich stran, cely dokument az pri posune za ne.
+            var longPath = Path.Combine(output, "dlha-faktura.xml"); many.Save(longPath);
+            var quickPdf = InvoicePdf.Create(big, CancellationToken.None, true);
+            using (var quickView = await PdfView.Open(quickPdf)) Check(quickView.Document.PageCount == InvoicePdf.QuickPages, "Rychly nahlad ma presne 5 stran");
+            await window.OpenPath(longPath);
+            Check(window.PartialForTest && window.PageFramesForTest == InvoicePdf.QuickPages && window.FirstPageRendered && window.FullTaskForTest == null && window.StatusForTest.Contains("prvých 5 strán"), "Dlha faktura sa otvori rychlym nahladom prvych 5 stran");
+            window.ScrollToEndForTest(); await Task.Delay(50); var reached = window.ScrollOffsetForTest;
+            Check(window.FullTaskForTest != null, "Posun za piatu stranu spusti nacitanie celej faktury");
+            await window.LoadFull(); window.UpdateLayout();
+            Check(reached > 0 && Math.Abs(window.ScrollOffsetForTest - reached) < 2, "Po docitani zostane obraz na mieste, kde pouzivatel cakal");
+            using (var fullView = await PdfView.Open(bigPdf)) Check(!window.PartialForTest && window.PageFramesForTest == (int)fullView.Document.PageCount && window.PdfBytesForTest!.Length > quickPdf.Length * 5 && !window.StatusForTest.Contains("5 strán"), "Po nacitani su v okne vsetky strany a export ma cely dokument");
+            await window.OpenPath(longPath); var export = window.LoadFull(); await export;
+            Check(!window.PartialForTest && window.PageFramesForTest > InvoicePdf.QuickPages, "Cely dokument sa da vyziadat aj bez posunu (ulozenie, tlac)");
+            await window.OpenPath(longPath); var abandoned = window.LoadFull(); await window.OpenPath(Path.Combine(examples, "01_zaklad.xml")); await abandoned;
+            Check(!window.PartialForTest && window.PageFramesForTest == 1, "Prechod na inu fakturu zrusi nacitavanie predoslej");
+
             var launched = new List<string>(); window.launchFile = launched.Add;
             await window.OpenPath(path);
             Check(window.AttachmentsButtonForTest.IsVisible && window.HasPdf && window.ProfileBadge.EndsWith("Z XML"), "Tlacidlo Prilohy sa zobrazi a predvoleny nahlad zostava z XML");
-            await window.OpenAttachment(invoice.Files[0]);
-            Check(launched.Count == 1 && File.ReadAllBytes(launched[0]).SequenceEqual(text) && window.StatusForTest.Contains("poznamka.txt"), "Kliknutie odovzda rozbalenu prilohu Windows");
+            var dialog = window.CreateAttachmentsDialog(out var list); dialog.Show(); dialog.UpdateLayout();
+            try
+            {
+                Check(list.Items.Count == 5 && list.SelectedIndex == 0, "Dialog vypise vsetky vlozene dokumenty vratane PDF");
+                async Task DoubleClick(int index)
+                {
+                    list.SelectedIndex = index; var item = (System.Windows.Controls.ListBoxItem)list.Items[index];
+                    item.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = System.Windows.Controls.Control.MouseDoubleClickEvent });
+                    for (int i = 0; i < 100 && window.StatusForTest.StartsWith("Otváram"); i++) await Task.Delay(20);
+                }
+                await DoubleClick(1);
+                Check(launched.Count == 1 && File.ReadAllBytes(launched[0]).SequenceEqual(text) && window.StatusForTest.Contains("poznamka.txt"), "Dvojklik odovzda rozbaleny dokument Windows");
+                await DoubleClick(0);
+                Check(launched.Count == 2 && launched[1].EndsWith("ukazka.pdf") && File.ReadAllBytes(launched[1]).AsSpan(0, 5).SequenceEqual("%PDF-"u8), "Dvojklik otvori vo Windows aj vlozene PDF");
+            }
+            finally { dialog.Close(); }
             await window.OpenPath(Path.Combine(examples, "01_zaklad.xml"));
             Check(!window.AttachmentsButtonForTest.IsVisible, "Bez priloh je tlacidlo Prilohy skryte");
             Check(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)).SequenceEqual(sourceHash), "Otvaranie priloh nemeni zdrojove XML");

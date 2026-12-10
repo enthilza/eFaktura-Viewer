@@ -17,7 +17,11 @@ internal static partial class InvoicePdf
     // MigraDoc spracuva jednu velmi dlhu tabulku coraz pomalsie (50 000 riadkov 105 s).
     // Po castiach rastie cas linearne (14 s); hlavicka sa pri novej casti zopakuje aj uprostred strany.
     internal const int ItemsPerTable = 500;
-    internal static byte[] Create(Invoice invoice, CancellationToken token)
+    // Rychly nahlad dlhej faktury: prvych QuickPages stran vznikne z prvych QuickLines poloziek.
+    // Na stranu sa zmesti najviac 27 riadkov, preto 160 poloziek tychto 5 stran vzdy zaplni
+    // a strany su zhodne s uplnym nahladom okrem celkoveho poctu stran v pate.
+    internal const int QuickThreshold = 500, QuickLines = 160, QuickPages = 5;
+    internal static byte[] Create(Invoice invoice, CancellationToken token, bool quick = false)
     {
         var d = new Document(); d.Info.Title = (invoice.Credit ? "Dobropis " : "Faktúra ") + invoice.Number;
         d.Info.Author = "eFaktura Viewer";
@@ -35,7 +39,7 @@ internal static partial class InvoicePdf
         var footer = s.Footers.Primary.AddParagraph("eFaktura Viewer · Náhľad z XML");
         footer.Format.Font.Size = 7; footer.Format.Font.Color = Muted;
         footer.Format.TabStops.AddTabStop(Unit.FromMillimeter(178), TabAlignment.Right);
-        footer.AddTab(); footer.AddPageField(); footer.AddText(" / "); footer.AddNumPagesField();
+        footer.AddTab(); footer.AddPageField(); if (!quick) { footer.AddText(" / "); footer.AddNumPagesField(); }
         s.AddParagraph(Wrap(d.Info.Title), StyleNames.Heading1);
         var sub = s.AddParagraph((invoice.Extended ? "BIS3 · ROZŠÍRENÝ FMCG" : "BIS3 · ZÁKLADNÝ") + "   /   " + invoice.Currency);
         sub.Format.Font.Size = 8; sub.Format.Font.Color = Muted; sub.Format.SpaceAfter = 15;
@@ -63,7 +67,7 @@ internal static partial class InvoicePdf
         References(s, r, token);
         s.AddParagraph("POLOŽKY FAKTÚRY  /  " + invoice.Lines.Count(), StyleNames.Heading2);
         Table? items = null;
-        foreach (var line in invoice.Lines)
+        foreach (var line in quick ? invoice.Lines.Take(QuickLines) : invoice.Lines)
         {
             token.ThrowIfCancellationRequested();
             if (items != null && items.Rows.Count > ItemsPerTable) items = null;
@@ -91,19 +95,24 @@ internal static partial class InvoicePdf
             // k polozke a musi byt citatelny aj pri exporte, preto moze pokracovat za tabulkou.
             if (name.Length > 160) { Small(s, "Úplný názov položky " + Value(line, "ID") + ": " + name, token); items = null; }
         }
-        Taxes(s, invoice, token);
-        Totals(s, invoice);
-        var notes = r.Elements(C + "Note").Select(x => x.Value).Where(x => !string.IsNullOrWhiteSpace(x)).ToArray();
-        if (notes.Length > 0) s.AddParagraph("POZNÁMKY", StyleNames.Heading2);
-        foreach (var note in notes) Small(s, note, token);
-        Gap(s, 10);
-        var source = s.AddParagraph("Zjednodušený náhľad. Úplné údaje sú v XML; náhľad neoveruje platnosť BIS.");
-        source.Format.Font.Size = 7; source.Format.Font.Color = Muted;
+        if (!quick)
+        {
+            Taxes(s, invoice, token);
+            Totals(s, invoice);
+            var notes = r.Elements(C + "Note").Select(x => x.Value).Where(x => !string.IsNullOrWhiteSpace(x)).ToArray();
+            if (notes.Length > 0) s.AddParagraph("POZNÁMKY", StyleNames.Heading2);
+            foreach (var note in notes) Small(s, note, token);
+            Gap(s, 10);
+            var source = s.AddParagraph("Zjednodušený náhľad. Úplné údaje sú v XML; náhľad neoveruje platnosť BIS.");
+            source.Format.Font.Size = 7; source.Format.Font.Color = Muted;
+        }
         token.ThrowIfCancellationRequested();
         // RenderDocument neprebera token. Po dobehnuti nepouziteho renderu jeho
         // vysledok zahodime, aby rychle listovanie nevratilo predoslu fakturu.
         var renderer = new PdfDocumentRenderer { Document = d }; renderer.RenderDocument();
         token.ThrowIfCancellationRequested();
+        // Posledna strana skratenej tabulky by vyzerala ako koniec faktury, preto ju zahodime.
+        if (quick) while (renderer.PdfDocument.PageCount > QuickPages) renderer.PdfDocument.Pages.RemoveAt(renderer.PdfDocument.PageCount - 1);
         using var output = new MemoryStream(); renderer.PdfDocument.Save(output, false); return output.ToArray();
     }
 
