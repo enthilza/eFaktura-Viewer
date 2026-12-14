@@ -85,6 +85,8 @@ internal static class SelfTest
         Updates.Verify(payload, signature, rsa.ToXmlString(false)); checks.Add("Platný podpis");
         Reject(() => Updates.Verify(Encoding.UTF8.GetBytes("zmenené"), signature, rsa.ToXmlString(false)), "Pozmeneny podpisany obsah");
         var window = new ViewerWindow(null); window.Show();
+        var brand = window.ProfileForTest;
+        Check(brand.AppIcon.IsVisible && !brand.Layers.IsVisible && !brand.Details.IsVisible, "Prazdne okno nezobrazuje profil faktury");
         foreach (var screen in new[] { new Rect(0, 0, 1920, 1080), new Rect(-2560, -200, 2560, 1440), new Rect(1920, 0, 3840, 2160) })
         {
             var bounds = WindowPlacement.Calculate(screen);
@@ -121,8 +123,17 @@ internal static class SelfTest
         var regularWidth = window.Width; window.Width = window.MinWidth; window.UpdateLayout();
         var zoomCorner = window.ZoomControlForTest.TranslatePoint(new Point(window.ZoomControlForTest.ActualWidth, 0), window);
         Check(zoomCorner.X <= window.ActualWidth - 12, "Lupa sa zmesti aj do minimalnej sirky okna");
-        window.Width = regularWidth; window.UpdateLayout();
-        Check(window.NavigationVisible && window.ProfileBadge.Contains("ROZŠÍRENÝ FMCG") && window.HasPdf, "Rozšírený profil, PDF a navigacia v GUI");
+        var tools = window.HeaderToolsForTest;
+        Check(brand.TranslatePoint(new Point(), window).Y >= tools.TranslatePoint(new Point(0, tools.ActualHeight), window).Y &&
+            brand.PreviewSource.TranslatePoint(new Point(brand.PreviewSource.ActualWidth, 0), window).X <= window.ActualWidth - 12,
+            "V minimalnej sirke profil a zdroj neprekryvaju tlacidla zahlavia");
+        if (canRender) SaveWindow(window, Path.Combine(output, "profile-narrow.png"));
+        var regularHeight = window.Height; window.Height = window.MinHeight; window.UpdateLayout();
+        Check(window.ScrollForTest.ViewportHeight > 24, "Ani pri minimalnych rozmeroch okna dvojriadkove zahlavie nevytlaci nahlad");
+        window.Height = regularHeight; window.Width = regularWidth; window.UpdateLayout();
+        Check(window.NavigationVisible && brand.Layers.IsVisible && brand.ExtraLayers.IsVisible && brand.TopLayer.Fill != null &&
+            brand.Profile.Text == "BIS3 · FMCG" && brand.PreviewSource.Text == "Z XML" && window.HasPdf, "Rozsireny profil ma tri vrstvy, PDF a navigaciu");
+        Check(window.CanDragHeader(brand.TopLayer, brand.TopLayer.TranslatePoint(new Point(24, 16), window)), "Okno sa da presunut aj za piktogram profilu");
         if (canRender)
         {
             // Seriove simulovane tahy nemaju prestavku ako skutocna mys. Pred snimkou
@@ -137,9 +148,15 @@ internal static class SelfTest
             dialog = AppDialog.Preview(window); dialog.Show(); dialog.UpdateLayout(); SaveWindow(dialog, Path.Combine(output, "dialog-light.png")); dialog.Close();
         }
         window.SetThemeForTest(false); Check(window.BackgroundAlpha is >= 241 and <= 243, "Tmave pozadie ma priblizne 95 % krytie");
+        var darkInk = brand.TopLayer.Fill as SolidColorBrush;
         window.SetThemeForTest(true); Check(window.BackgroundAlpha is >= 241 and <= 243, "Svetle pozadie ma priblizne 95 % krytie");
-        await window.OpenPath(Path.Combine(examples, "03_s_pdf.xml")); Check(window.ProfileBadge.EndsWith("Z XML") && window.HasPdf, "Predvolený náhľad je generovany aj pri prilohe");
-        await window.TestSelectSource(1); Check(window.ProfileBadge.EndsWith("VLOŽENÉ PDF") && window.HasPdf, "Prepinanie na vložené PDF");
+        Check(darkInk is { Color.R: > 200 } && brand.TopLayer.Fill is SolidColorBrush { Color.R: < 80 } && brand.TopLayer.Fill == brand.ExtraLayers.Stroke,
+            "Vypln aj obrys vrstiev sa prepnu spolu so schemou");
+        await window.OpenPath(Path.Combine(examples, "03_s_pdf.xml")); Check(brand.PreviewSource.Text == "Z XML" && window.HasPdf, "Predvolený náhľad je generovany aj pri prilohe");
+        Check(brand.Layers.IsVisible && !brand.ExtraLayers.IsVisible && brand.TopLayer.Fill == null && brand.Profile.Text == "BIS3",
+            "Po prechode z FMCG na zakladny profil zostane jedna obrysova vrstva");
+        await window.TestSelectSource(1); Check(brand.PreviewSource.Text == "Vložené PDF" && window.HasPdf && !brand.ExtraLayers.IsVisible && brand.Profile.Text == "BIS3", "Vlozene PDF meni len zdroj, vrstvy zodpovedaju XML");
+        if (canRender) await window.Capture(Path.Combine(output, "profile-embedded.png"), true);
         Check(window.EmbeddedSwitchChecked && !window.AttachmentPickerVisible, "Jedina príloha pouziva prepinac bez zbytocneho zoznamu");
         var multiplePath = Path.Combine(output, "multiple-pdf.xml"); File.WriteAllText(multiplePath, two.ToString());
         await window.OpenPath(multiplePath); await window.TestSelectSource(2); Check(window.EmbeddedSwitchChecked && window.AttachmentPickerVisible && window.HasPdf, "Pri viacerých prilohach sa ukaze vyber konkrétneho PDF");
@@ -154,6 +171,7 @@ internal static class SelfTest
         if (canRender) await window.Capture(Path.Combine(output, "viewer-single.png"), false);
         var unknown = Path.Combine(single, "settings.xml"); File.WriteAllText(unknown, "<settings><server port='443'>Ukazka</server><enabled>true</enabled></settings>");
         await window.OpenPath(unknown); Check(window.EmptyTitle == "Toto nie je eFaktúra." && window.NavigationVisible, "Bezne XML zobrazí oznam a zachova navigaciu"); if (canRender) await window.Capture(Path.Combine(output, "viewer-xml.png"), false);
+        Check(brand.AppIcon.IsVisible && !brand.Layers.IsVisible && !brand.Details.IsVisible && brand.ToolTip == null, "Ine XML neprebera profil poslednej faktury");
         Check(!window.ZoomControlForTest.IsEnabled && window.ZoomPercentForTest == "—", "XML strom nema aktivne ovladanie zoomu PDF");
         // Zamerne necakame medzi poziadavkami. Postupne await by neodhalilo oneskoreny
         // vysledok prveho nacitania, ktory by prepisal druhy dokument.

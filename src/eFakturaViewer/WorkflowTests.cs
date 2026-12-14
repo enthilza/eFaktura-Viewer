@@ -141,6 +141,7 @@ internal static class WorkflowTests
             window.Width = originalWidth;
             await window.TestMoveInvoices();
             Check(!window.HasPdf && !window.NavigationVisible && window.EmptyTitle == "" && Directory.GetFiles(uiDir).Length == 0 && File.Exists(Path.Combine(target2, "prva.xml")) && File.Exists(Path.Combine(target1, "druha.xml")), "Tlacidlo vykona davku cez modalny priebeh a vyprazdni nahlad");
+            Check(!window.ProfileForTest.Layers.IsVisible && !window.ProfileForTest.Details.IsVisible, "Po presune nezostane v zahlavi profil ani zdroj faktury");
             var manyFolders = Enumerable.Range(1, 12).Select(i => new WorkflowFolder(Guid.NewGuid(), "Cieľ " + i, Path.Combine(root, "ciel-" + i))).ToArray();
             WorkflowStore.SetFolders(manyFolders); Put(uiDir, "prva.xml"); await window.OpenPath(ui1);
             keyEvent = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window)!, Environment.TickCount, Key.NumPad0) { RoutedEvent = Keyboard.PreviewKeyDownEvent }; window.HeaderToolsForTest.RaiseEvent(keyEvent);

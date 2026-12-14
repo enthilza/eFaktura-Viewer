@@ -1,11 +1,10 @@
-# eFaktura Viewer 1.3.3
+# eFaktura Viewer 1.3.4
 
-Aplikáciu sme znova zostavili a podpísali na distribúciu cez automatickú aktualizáciu. Funkcie zostávajú rovnaké ako vo verzii 1.3.2.
+Vľavo hore vedľa názvu aplikácie je nový piktogram, podľa ktorého pri listovaní hneď rozlíšite formát faktúry.
 
-Tlačidlo **Premenuj** pridá do názvu súboru variabilný symbol faktúry pred poradové číslo.
+- **Základný BIS3** označuje jedna obrysová vrstva.
+- **Rozšírený BIS3 · FMCG** označujú tri vrstvy s vyplnenou vrchnou plochou.
 
-V názve `Dodávateľ_2026-12-14_2026-12-13_00123456_7.xml` je variabilný symbol `00123456` a poradové číslo `7`.
+Po podržaní myši nad piktogramom sa zobrazí celý názov formátu. Pri prepnutí na vložené PDF sa zmení údaj o zdroji náhľadu. Vrstvy naďalej označujú formát pôvodného XML.
 
-- Úvodné nuly variabilného symbolu zostanú zachované.
-- Ak variabilný symbol chýba alebo sa nedá jednoznačne určiť, v názve sa zobrazí `bez-VS`.
-- Staršie názvy zostanú bez zmeny. Číslovanie každého dodávateľa pokračuje za jeho najvyšším poradovým číslom v priečinku.
+V úzkom okne sa označenie presunie pod horné tlačidlá. Pri bežnom XML a po presunutí faktúr sa zobrazí ikona aplikácie.

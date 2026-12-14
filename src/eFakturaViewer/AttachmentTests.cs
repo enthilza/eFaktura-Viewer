@@ -89,7 +89,7 @@ internal static class AttachmentTests
 
             var launched = new List<string>(); window.launchFile = launched.Add;
             await window.OpenPath(path);
-            Check(window.AttachmentsButtonForTest.IsVisible && window.HasPdf && window.ProfileBadge.EndsWith("Z XML"), "Tlacidlo Prilohy sa zobrazi a predvoleny nahlad zostava z XML");
+            Check(window.AttachmentsButtonForTest.IsVisible && window.HasPdf && window.ProfileForTest.PreviewSource.Text == "Z XML", "Tlacidlo Prilohy sa zobrazi a predvoleny nahlad zostava z XML");
             var dialog = window.CreateAttachmentsDialog(out var list); dialog.Show(); dialog.UpdateLayout();
             try
             {

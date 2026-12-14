@@ -111,7 +111,7 @@ internal sealed partial class ViewerWindow
     {
         ++sequence; request.Cancel(); invoice = null; currentPath = null; files.Clear(); ClearPdf();
         sources.Items.Clear(); sources.Visibility = Visibility.Collapsed; embeddedSwitch.IsEnabled = false; embeddedSwitch.IsChecked = false;
-        filename.Text = counter.Text = badge.Text = ""; dock.Visibility = Visibility.Collapsed; Title = "eFaktúra Viewer";
+        filename.Text = counter.Text = ""; brand.SetProfile(null); dock.Visibility = Visibility.Collapsed; Title = "eFaktúra Viewer";
         ShowTree(null, ""); RefreshWorkflowButtons();
     }
     internal string? WorkflowTargetForTest => WorkflowStore.Selected(workflowState, currentPath, invoice?.Source)?.Path;

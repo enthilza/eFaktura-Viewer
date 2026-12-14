@@ -20,12 +20,11 @@ internal sealed partial class ViewerWindow : Window
     readonly Grid header = new() { Background = Brushes.Transparent };
     readonly StackPanel headerTools = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
     readonly WrapPanel viewing = new() { Margin = new Thickness(5, 6, 5, 10) };
-    readonly TextBlock logo = new() { Text = "eFaktúra", FontSize = 18, FontWeight = FontWeights.Normal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 12, 0) };
+    readonly ProfileHeader brand = new();
     readonly Grid root = new(), stage = new();
     readonly StackPanel pages = new() { HorizontalAlignment = HorizontalAlignment.Center };
     readonly ScrollViewer scroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
     readonly TextBlock filename = new(), counter = new(), status = new(), pageCounter = new(), emptyTitle = new();
-    readonly TextBlock badge = new() { FontSize = 10, FontWeight = FontWeights.Medium, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(8, 0, 8, 0) };
     readonly ComboBox sources = new() { Height = 34, Margin = new Thickness(8, 0, 8, 8), Visibility = Visibility.Collapsed };
     readonly CheckBox embeddedSwitch = new() { Content = "Vložené PDF", IsEnabled = false, Opacity = .4, Margin = new Thickness(16, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center, ToolTip = "Zobraziť pôvodné PDF uložené v XML" };
     readonly Button fitHeightButton, fitWidthButton, updateButton, renameButton, attachmentsButton;
@@ -93,21 +92,27 @@ internal sealed partial class ViewerWindow : Window
         shell.CornerRadius = new CornerRadius(18); shell.Padding = new Thickness(14); shell.Margin = new Thickness(12);
         shell.Effect = new DropShadowEffect { BlurRadius = 22, ShadowDepth = 4, Opacity = .24 }; Content = shell; shell.Child = root;
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); root.RowDefinitions.Add(new RowDefinition()); root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        header.RowDefinitions.Add(new RowDefinition { Height = new GridLength(38) }); header.RowDefinitions.Add(new RowDefinition { Height = new GridLength(26) });
-        header.ColumnDefinitions.Add(new ColumnDefinition()); header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var brand = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) };
-        brand.Children.Add(new Image { Source = Icon, Width = 24, Height = 24 }); brand.Children.Add(logo);
-        header.Children.Add(brand); Grid.SetColumn(headerTools, 1); header.Children.Add(headerTools);
+        for (int i = 0; i < 4; i++) header.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        headerTools.VerticalAlignment = VerticalAlignment.Top;
+        headerTools.Margin = new Thickness(0, 2, 0, 0);
+        header.Children.Add(brand); header.Children.Add(headerTools);
+        // V uzkom okne nechame zavretie vpravo hore. Profil sa zmesti pod nastroje
+        // aj s dlhsim oznacenim vlozeneho PDF a pri listovani nemeni polohu.
+        void ArrangeBrand() => Grid.SetRow(brand, header.ActualWidth - headerTools.ActualWidth < 222 ? 1 : 0);
+        header.SizeChanged += (_, _) => ArrangeBrand();
+        headerTools.SizeChanged += (_, _) => ArrangeBrand();
         headerTools.Children.Add(Button("☼", "Prepnúť schému", ToggleTheme));
         updateButton = Button("⟳", "Aktualizovať aplikáciu", () => _ = CheckUpdates(true)); headerTools.Children.Add(updateButton);
         ((StackPanel)updateButton.Content).Children.Add(updateDot);
         headerTools.Children.Add(Button("⋯", "Ďalšie nástroje", () => { var m = Menu(); m.PlacementTarget = headerTools; m.Placement = PlacementMode.Bottom; m.IsOpen = true; }));
         headerTools.Children.Add(Button("×", "Zavrieť (Esc)", () => Close()));
-        Grid.SetRow(badge, 1); Grid.SetColumnSpan(badge, 2); header.Children.Add(badge); root.Children.Add(header);
-        header.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); header.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.Children.Add(header);
         // Pri mnohych cieloch sa posuva iba horna lista, aby nevytlacila dokument z okna.
         var viewingScroll = new ScrollViewer { Content = viewing, MaxHeight = 160, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-        Grid.SetRow(viewingScroll, 2); Grid.SetColumnSpan(viewingScroll, 2); header.Children.Add(viewingScroll);
+        // Pri minimalnych rozmeroch zaberie dvojriadkove zahlavie s navigaciou vyse 200 bodov.
+        // Nechame priestor aj dokumentu a v liste spristupnime aspon jeden cely riadok naraz.
+        root.SizeChanged += (_, _) => viewingScroll.MaxHeight = Math.Clamp(root.ActualHeight - 260, 48, 160);
+        Grid.SetRow(viewingScroll, 2); header.Children.Add(viewingScroll);
         fitHeightButton = VisualStyle.Button("height", "Prispôsobiť výške", "Prispôsobiť výške", () => Fit(FitMode.Height));
         fitWidthButton = VisualStyle.Button("width", "Prispôsobiť šírke", "Prispôsobiť šírke", () => Fit(FitMode.Width));
         viewing.Children.Add(fitHeightButton); viewing.Children.Add(fitWidthButton);
@@ -115,7 +120,7 @@ internal sealed partial class ViewerWindow : Window
         renameButton = VisualStyle.Button("rename", "Premenuj", "Premenuje všetky faktúry v priečinku podľa dodávateľa, dátumov, variabilného symbolu a poradového čísla.", () => _ = RenameInvoices());
         attachmentsButton = CreateAttachmentsButton();
         viewing.Children.Add(renameButton); viewing.Children.Add(embeddedSwitch); viewing.Children.Add(attachmentsButton);
-        Grid.SetRow(sources, 3); Grid.SetColumnSpan(sources, 2); header.Children.Add(sources);
+        Grid.SetRow(sources, 3); header.Children.Add(sources);
         InitializeWorkflows();
         PreviewMouseLeftButtonDown += (_, e) =>
         {
@@ -184,8 +189,8 @@ internal sealed partial class ViewerWindow : Window
         // zoslablo by aj pismo a biely papier, nie iba pozadie okolo dokumentu.
         shell.Background = B(light ? "#F2F5F5F5" : "#F2191919"); dock.Background = B(light ? "#F7F7F7" : "#292929");
         shell.BorderBrush = B(light ? "#55FFFFFF" : "#55777777"); shell.BorderThickness = new Thickness(1);
-        logo.Foreground = Foreground; status.Foreground = Foreground; status.Background = dock.Background;
-        counter.Foreground = B(light ? "#626262" : "#BEBEBE"); pageCounter.Foreground = counter.Foreground; badge.Foreground = counter.Foreground;
+        status.Foreground = Foreground; status.Background = dock.Background;
+        counter.Foreground = B(light ? "#626262" : "#BEBEBE"); pageCounter.Foreground = counter.Foreground;
         tree.Background = Brushes.Transparent; tree.Foreground = Foreground;
         UpdateFitButtons();
         UpdateZoomControl();
@@ -209,7 +214,7 @@ internal sealed partial class ViewerWindow : Window
         // Zrusenie je kooperativne a nie kazda operacia ho podporuje. Sequence preto navyse
         // brani starsiemu vysledku, aby po await prepisal novsi dokument v tom istom okne.
         var id = ++sequence; request.Cancel(); request.Dispose(); request = new(); var token = request.Token;
-        files.Clear(); counter.Text = ""; dock.Visibility = Visibility.Collapsed; directoryWarning = ""; currentPath = null; invoice = null; ClearPdf(); tree.Items.Clear(); showingXml = false; badge.Text = "";
+        files.Clear(); counter.Text = ""; dock.Visibility = Visibility.Collapsed; directoryWarning = ""; currentPath = null; invoice = null; ClearPdf(); tree.Items.Clear(); showingXml = false; brand.SetProfile(null);
         workflowDirectory = null; RefreshWorkflowButtons(); RefreshAttachmentsButton();
         filename.Text = Path.GetFileName(path); Title = filename.Text + " — eFaktúra Viewer"; status.Text = "Načítavam dokument…";
         sourceChanging = true; sources.Items.Clear(); embeddedSwitch.IsChecked = false; embeddedSwitch.IsEnabled = false; sources.Visibility = Visibility.Collapsed; sourceChanging = false;
@@ -235,7 +240,7 @@ internal sealed partial class ViewerWindow : Window
             var loaded = await Task.Run(() => Invoice.Load(loadPath, token), token);
             if (id != sequence || closed) return; invoice = loaded; RefreshWorkflows();
             if (!loaded.IsInvoice) { ShowTree(loaded.Xml.Root, "Toto nie je eFaktúra."); status.Text = directoryWarning.Length > 0 ? directoryWarning : "XML štruktúra  •  Pravé tlačidlo: nástroje a ďalší súbor"; return; }
-            badge.Text = loaded.Extended ? "BIS3 · ROZŠÍRENÝ FMCG" : "BIS3 · ZÁKLADNÝ"; RefreshAttachmentsButton();
+            brand.SetProfile(loaded.Extended); RefreshAttachmentsButton();
             sourceChanging = true; foreach (var a in loaded.Attachments) sources.Items.Add(a.Name); sources.SelectedIndex = loaded.Attachments.Count > 0 ? 0 : -1; embeddedSwitch.IsEnabled = loaded.Attachments.Count > 0; sourceChanging = false;
             // PDF priloha nemusi zodpovedat XML ani byt fakturou. Pri novom subore vzdy zaciname generovanym nahladom.
             await SelectSource(0);
@@ -253,6 +258,7 @@ internal sealed partial class ViewerWindow : Window
         sources.Visibility = index > 0 && invoice.Attachments.Count > 1 ? Visibility.Visible : Visibility.Collapsed; sourceChanging = false;
         var doc = invoice; var id = ++sequence; request.Cancel(); request.Dispose(); request = new(); var token = request.Token;
         ClearPdf(); status.Text = index == 0 ? "Vytváram náhľad z XML…" : "Načítavam vložené PDF…";
+        brand.PreviewSource.Text = index == 0 ? "Z XML" : "Vložené PDF";
         try
         {
             byte[] bytes; var quick = false;
@@ -266,7 +272,6 @@ internal sealed partial class ViewerWindow : Window
             if (id != sequence || closed) return;
             // Aj PDF nad limitom nahladu zostane dostupne na export v plnom rozsahu.
             pdfBytes = bytes;
-            badge.Text = (doc.Extended ? "BIS3 · ROZŠÍRENÝ FMCG" : "BIS3 · ZÁKLADNÝ") + (index == 0 ? "  /  Z XML" : "  /  VLOŽENÉ PDF");
             PdfView view;
             try { view = await PdfView.Open(bytes); }
             catch (PdfPageLimitException) { throw; }
@@ -274,7 +279,6 @@ internal sealed partial class ViewerWindow : Window
             // Nacitanie PDF moze dobehnut aj po prepnuti dokladu. Nepouzity view musime aj uvolnit.
             if (id != sequence || closed) { view.Dispose(); return; }
             pdf = view; pdfBytes = bytes; showingXml = false; stage.Children[1].Visibility = Visibility.Collapsed; scroll.Visibility = Visibility.Visible;
-            badge.Text = (doc.Extended ? "BIS3 · ROZŠÍRENÝ FMCG" : "BIS3 · ZÁKLADNÝ") + (index == 0 ? "  /  Z XML" : "  /  VLOŽENÉ PDF");
             for (uint i = 0; i < pdf.Document.PageCount; i++)
             {
                 // Generovany nahlad je vzdy A4; pri tisickach stran setrime volanie PDF komponentu za kazdu stranu.
@@ -606,7 +610,7 @@ internal sealed partial class ViewerWindow : Window
         var png = new System.Windows.Media.Imaging.PngBitmapEncoder(); png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap)); using var output = File.Create(path); png.Save(output);
     }
     internal bool NavigationVisible => dock.Visibility == Visibility.Visible;
-    internal string ProfileBadge => badge.Text;
+    internal ProfileHeader ProfileForTest => brand;
     internal string EmptyTitle => emptyTitle.Text;
     internal string? OpenedNumber => invoice?.Number;
     internal bool HasPdf => pdfBytes != null;
