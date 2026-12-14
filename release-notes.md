@@ -1,4 +1,6 @@
-# eFaktura Viewer 1.3.2
+# eFaktura Viewer 1.3.3
+
+Aplikáciu sme znova zostavili a podpísali na distribúciu cez automatickú aktualizáciu. Funkcie zostávajú rovnaké ako vo verzii 1.3.2.
 
 Tlačidlo **Premenuj** pridá do názvu súboru variabilný symbol faktúry pred poradové číslo.
 
