@@ -52,11 +52,15 @@ Po úspešnom presune sa náhľad vyprázdni. Pri chybe alebo prerušení sa zob
 
 Horné tlačidlo **Premenuj** spracuje všetky rozpoznané XML faktúry a dobropisy priamo v otvorenom priečinku. Automatický názov úplne nahradí názvom podľa údajov XML:
 
-`Názov dodávateľa_2026-11-27_2026-11-26_1.xml`
+`Dodávateľ_2026-11-27_2026-11-26_00123456_1.xml`
 
-Nasledujú dátum vystavenia, dátum zdaniteľného plnenia a poradové číslo. Pri chýbajúcom dátume zdaniteľného plnenia použije presne **`bez-datumu-ZP`**. Zakázané znaky názvu dodávateľa nahradí pomlčkou; diakritiku zachová. Veľmi dlhý názov dodávateľa skráti na 120 znakov. Bez použiteľného názvu dodávateľa alebo platného dátumu vystavenia súbor ponechá a uvedie dôvod.
+Za názvom dodávateľa nasledujú dátum vystavenia, dátum zdaniteľného plnenia, **variabilný symbol** a poradové číslo. V príklade je variabilný symbol `00123456` a poradové číslo `1`. Ak dátum zdaniteľného plnenia chýba, aplikácia použije `bez-datumu-ZP`.
 
-Súbory spracuje od najstaršieho dátumu a času úpravy. Pri rovnakom čase rozhodne pôvodný názov. Každý dodávateľ má samostatný číselný rad od 1. Názvy dodávateľov, ktoré sú po očistení rovnaké, používajú spoločný rad. Už pomenované faktúry ponechá; nové pokračujú za najvyšším existujúcim číslom dodávateľa, bez ohľadu na dátumy v názve. Opakované kliknutie nemení hotové názvy.
+Variabilný symbol sa číta z poľa `cac:PaymentMeans/cbc:PaymentID`. Aplikácia zachová úvodné nuly. Zo zápisu `/VS00123456/SS55/KS0308` použije iba `00123456`. Ak symbol chýba, nedá sa rozpoznať alebo sa v doklade uvádzajú rôzne variabilné symboly, na jeho mieste bude `bez-VS`.
+
+Zakázané znaky v názve dodávateľa aplikácia nahradí pomlčkou a diakritiku zachová. Veľmi dlhý názov dodávateľa skráti na 120 znakov. Bez použiteľného názvu dodávateľa alebo platného dátumu vystavenia súbor ponechá a uvedie dôvod.
+
+Súbory sa spracujú podľa času poslednej úpravy od najstaršieho. Pri rovnakom čase rozhodne pôvodný názov. Každý dodávateľ má samostatný číselný rad od 1. Dodávatelia s rovnakým názvom po očistení používajú spoločný rad. **Už pomenované faktúry si ponechajú aj staršie názvy bez variabilného symbolu.** Nové faktúry pokračujú za najvyšším poradovým číslom daného dodávateľa v priečinku bez ohľadu na dátumy či variabilný symbol.
 
 **Existujúci súbor sa neprepíše.** Premenovanie používa otvorený zdrojový súbor a systémový zákaz prepísania cieľa. Ak cieľ vznikne až počas operácie, aplikácia skúsi ďalšie poradové číslo. Obsah XML aj vložených príloh zostáva rovnaký. Ostatné súbory a podpriečinky sa nespracujú. Aktuálna faktúra zostane otvorená pod novým názvom a jej priradenie v profile používateľa sa zachová.
 

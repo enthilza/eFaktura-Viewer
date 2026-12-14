@@ -1,9 +1,9 @@
-# eFaktura Viewer 1.3.1
+# eFaktura Viewer 1.3.2
 
-Rýchle otvorenie dlhých faktúr a zoznam všetkých vložených dokumentov.
+Tlačidlo **Premenuj** pridá do názvu súboru variabilný symbol faktúry pred poradové číslo.
 
-- Faktúra s viac než 500 položkami sa otvorí náhľadom prvých 5 strán, takže je k dispozícii takmer okamžite.
-- Celá faktúra sa načíta až pri posune za piatu stranu. Počas prípravy sa na ďalšej strane zobrazuje koliesko s textom „Načítavam celú faktúru…“ a obraz po dočítaní zostane na mieste.
-- Uloženie PDF a tlač vždy použijú celý dokument, nikdy iba rýchly náhľad.
-- Pri listovaní medzi faktúrami sa príprava celej faktúry preruší.
-- Tlačidlo **Všetky vložené dokumenty** za prepínačom **Vložené PDF** nahrádza tlačidlo Prílohy. Zobrazí zoznam všetkých priložených dokumentov vrátane PDF; dvojklikom sa dokument otvorí v aplikácii priradenej vo Windows.
+V názve `Dodávateľ_2026-12-14_2026-12-13_00123456_7.xml` je variabilný symbol `00123456` a poradové číslo `7`.
+
+- Úvodné nuly variabilného symbolu zostanú zachované.
+- Ak variabilný symbol chýba alebo sa nedá jednoznačne určiť, v názve sa zobrazí `bez-VS`.
+- Staršie názvy zostanú bez zmeny. Číslovanie každého dodávateľa pokračuje za jeho najvyšším poradovým číslom v priečinku.

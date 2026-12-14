@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 
 namespace eFakturaViewer;
 
@@ -18,7 +19,10 @@ internal static class InvoiceRenamer
 {
     internal const string MissingTaxDate = "bez-datumu-ZP";
     sealed record Candidate(string Path, string Supplier, string Prefix, string Fingerprint, DateTime Modified);
-    static readonly Regex Named = new(@"^(?<supplier>.+)_(?<issue>\d{4}-\d{2}-\d{2})_(?<tax>\d{4}-\d{2}-\d{2}|bez-datumu-ZP)_(?<number>[1-9][0-9]*)\.xml$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    // Starsie nazvy nemaju cast s VS. Oba tvary rezervuju posledne cislo v tom istom rade dodavatela.
+    static readonly Regex Named = new(@"^(?<supplier>.+)_(?<issue>\d{4}-\d{2}-\d{2})_(?<tax>\d{4}-\d{2}-\d{2}|bez-datumu-ZP)_(?:(?:[0-9]+|bez-VS)_)?(?<number>[1-9][0-9]*)\.xml$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    // Rezerva na dlhy nazov dodavatela, datumy a koncove cislo. Prilis dlhu referenciu neskracujeme na iny VS.
+    static readonly Regex PaymentSymbol = new(@"\A(?<vs>[0-9]{1,64})\z|(?:\A|/)\s*VS\s*(?:[:=]\s*)?(?<vs>[0-9]{1,64})\s*(?=/|\z)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     internal static string Supplier(Invoice invoice)
     {
@@ -49,11 +53,28 @@ internal static class InvoiceRenamer
             throw new IOException("V XML chýba alebo nie je platný " + description + ".");
         return parsed.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
+    static string VariableSymbol(Invoice invoice)
+    {
+        // PaymentID moze byt aj volna referencia alebo kombinacia /VS.../SS.../KS...
+        // Cislice z roznych symbolov nespajame a VS nechavame ako text kvoli uvodnym nulam.
+        string? symbol = null;
+        foreach (var payment in invoice.Root.Elements(Invoice.A + "PaymentMeans").Elements(Invoice.C + "PaymentID"))
+        {
+            foreach (Match match in PaymentSymbol.Matches(payment.Value.Trim()))
+            {
+                var value = match.Groups["vs"].Value;
+                if (symbol != null && symbol != value) return "bez-VS";
+                symbol = value;
+            }
+        }
+        return symbol ?? "bez-VS";
+    }
     internal static string Prefix(Invoice invoice, string supplier)
     {
         var tax = Invoice.Value(invoice.Root, "TaxPointDate");
         return supplier + "_" + DatePart(Invoice.Value(invoice.Root, "IssueDate"), "dátum vystavenia") + "_" +
-            (string.IsNullOrWhiteSpace(tax) ? MissingTaxDate : DatePart(tax, "dátum zdaniteľného plnenia")) + "_";
+            (string.IsNullOrWhiteSpace(tax) ? MissingTaxDate : DatePart(tax, "dátum zdaniteľného plnenia")) + "_" +
+            VariableSymbol(invoice) + "_";
     }
     static bool Existing(string path, out string supplier, out long number)
     {

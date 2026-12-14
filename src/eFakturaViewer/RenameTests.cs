@@ -20,13 +20,16 @@ internal static class RenameTests
         Preferences.TestDirectory = Path.Combine(root, "profile");
         var template = Invoice.Load(Path.Combine(examples, "01_zaklad.xml"), CancellationToken.None);
         string Dir(string name) { var path = Path.Combine(root, name); Directory.CreateDirectory(path); return path; }
-        byte[] Xml(string supplier, string issue = "2026-11-27", string? tax = "2026-11-26")
+        byte[] Xml(string supplier, string issue = "2026-11-27", string? tax = "2026-11-26", params string[] paymentIds)
         {
             var doc = new XDocument(template.Xml); var r = doc.Root!;
             r.Element(Invoice.A + "AccountingSupplierParty")?.Remove();
             r.Add(new XElement(Invoice.A + "AccountingSupplierParty", new XElement(Invoice.A + "Party",
                 new XElement(Invoice.A + "PartyLegalEntity", new XElement(Invoice.C + "RegistrationName", supplier)))));
             r.SetElementValue(Invoice.C + "IssueDate", issue); r.SetElementValue(Invoice.C + "TaxPointDate", tax);
+            r.Elements(Invoice.A + "PaymentMeans").Remove();
+            foreach (var id in paymentIds)
+                r.Add(new XElement(Invoice.A + "PaymentMeans", new XElement(Invoice.C + "PaymentID", id)));
             return Encoding.UTF8.GetBytes(doc.ToString());
         }
         string Put(string directory, string name, byte[] bytes, int minute = 0)
@@ -38,7 +41,7 @@ internal static class RenameTests
         try
         {
             new Preferences { CheckUpdates = false }.Save();
-            var source = Dir("davka"); var a = Xml("Dodávateľ A"); var b = Xml("Dodávateľ B", tax: null);
+            var source = Dir("davka"); var a = Xml("Dodávateľ A", paymentIds: ["  00123456  "]); var b = Xml("Dodávateľ B", tax: null);
             var first = Put(source, "z-guid.XML", a, 1); var second = Put(source, "a-guid.xml", a, 2); var third = Put(source, "b-guid.xml", b, 3);
             var keep = Put(source, "Dodávateľ A_2025-02-03_2025-02-01_8.xml", a, 9);
             var other = Put(source, "config.xml", Encoding.UTF8.GetBytes("<settings/>"));
@@ -48,16 +51,35 @@ internal static class RenameTests
             WorkflowStore.SetFolders(targets); WorkflowStore.Assign(first, a, targets[1].Id);
             var report = Run(source);
             Check(report.Problems.Count == 0 && report.Renamed.Count == 3 && report.AlreadyNamed == 1 && report.OtherXml == 1, "Premenuj spracuje iba rozpoznane faktury a preskoci uz pomenovane");
-            var firstNew = Path.Combine(source, "Dodávateľ A_2026-11-27_2026-11-26_9.xml");
-            var secondNew = Path.Combine(source, "Dodávateľ A_2026-11-27_2026-11-26_10.xml");
+            var firstNew = Path.Combine(source, "Dodávateľ A_2026-11-27_2026-11-26_00123456_9.xml");
+            var secondNew = Path.Combine(source, "Dodávateľ A_2026-11-27_2026-11-26_00123456_10.xml");
             Check(report.Renamed.Single(x => x.Source.Equals(first, StringComparison.OrdinalIgnoreCase)).Destination.Equals(firstNew, StringComparison.OrdinalIgnoreCase) && report.Renamed.Single(x => x.Source.Equals(second, StringComparison.OrdinalIgnoreCase)).Destination.Equals(secondNew, StringComparison.OrdinalIgnoreCase), "Cislovanie pokracuje od maxima a riadi sa casom upravy, nie nazvom");
-            Check(File.Exists(Path.Combine(source, "Dodávateľ B_2026-11-27_bez-datumu-ZP_1.xml")), "Kazdy dodavatel zacina od 1 a chyba ZP ma dohodnuty text");
+            Check(File.Exists(Path.Combine(source, "Dodávateľ B_2026-11-27_bez-datumu-ZP_bez-VS_1.xml")), "Chybajuce ZP a VS maju vlastne oznacenia, novy dodavatel zacina od 1");
             Check(File.ReadAllBytes(firstNew).SequenceEqual(a) && File.ReadAllBytes(secondNew).SequenceEqual(a) && File.ReadAllBytes(keep).SequenceEqual(a), "Premenovanie nemenilo ani bajt XML vratanie uz pomenovanej faktury");
             Check(File.GetLastWriteTimeUtc(firstNew).Minute == 1 && File.Exists(other) && File.Exists(text) && File.Exists(nested), "Cas upravy, ine subory a podpriecinky zostali zachovane");
             Check(WorkflowStore.Selected(WorkflowStore.Load(), firstNew, a)?.Id == targets[1].Id && !WorkflowStore.Load().Assignments.ContainsKey(first), "Premenovana faktura si zachovala vybrany ciel");
             report = Run(source); Check(report.Renamed.Count == 0 && report.AlreadyNamed == 4 && report.Problems.Count == 0, "Opakovane Premenuj nezmeni uz pomenovane faktury");
             Put(source, "novy-guid.xml", a, 0); report = Run(source);
             Check(report.Renamed.Single().Destination.EndsWith("_11.xml", StringComparison.Ordinal), "Neskor dorucena starsia faktura pokracuje za existujucim maximom");
+
+            var symbols = Dir("symboly");
+            Put(symbols, "a.xml", Xml("A_B", paymentIds: ["", "/VS000078/SS55/KS0308", "000078"]), 1);
+            Put(symbols, "b.xml", Xml("A_B", paymentIds: ["VS: 0900"]), 2);
+            Put(symbols, "c.xml", Xml("A_B", paymentIds: ["RF18/KS0308/SS11"]), 3);
+            Put(symbols, "d.xml", Xml("A_B", paymentIds: ["123", "456"]), 4);
+            report = Run(symbols);
+            Check(report.Problems.Count == 0 && File.Exists(Path.Combine(symbols, "A_B_2026-11-27_2026-11-26_000078_1.xml")),
+                "VS ma uvodne nuly aj pri viacerych platbach, SS a KS sa k nemu nepripoja");
+            Check(File.Exists(Path.Combine(symbols, "A_B_2026-11-27_2026-11-26_0900_2.xml")),
+                "Rozne VS zdielaju jeden ciselny rad dodavatela s podciarkovnikom v mene");
+            Check(File.Exists(Path.Combine(symbols, "A_B_2026-11-27_2026-11-26_bez-VS_3.xml")) &&
+                File.Exists(Path.Combine(symbols, "A_B_2026-11-27_2026-11-26_bez-VS_4.xml")),
+                "Cudzia referencia ani rozdielne VS sa nezamenia za jednoznacny variabilny symbol");
+            Put(symbols, "novy.xml", Xml("A_B", tax: null, paymentIds: ["0012"]));
+            report = Run(symbols);
+            Check(report.AlreadyNamed == 4 && report.Renamed.Count == 1 &&
+                File.Exists(Path.Combine(symbols, "A_B_2026-11-27_bez-datumu-ZP_0012_5.xml")),
+                "Aj cislo za bez-VS sa zapocita a dalsi doklad zachova VS pri chybajucom ZP");
 
             var clean = InvoiceRenamer.Supplier(Invoice.Parse(Xml("  Žltý / A\\B: C*D?\"<>|  ")));
             Check(clean.StartsWith("Žltý", StringComparison.Ordinal) && clean.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && !clean.EndsWith(' '), "Dodavatel zachova diakritiku a nahradi zakazane znaky");
@@ -71,7 +93,7 @@ internal static class RenameTests
 
             var collision = Dir("kolizia"); var original = Put(collision, "guid.xml", a);
             var blocked = Put(collision, "Dodávateľ A_2026-11-27_2026-11-26_20.xml", Encoding.UTF8.GetBytes("nedotknut"));
-            Directory.CreateDirectory(Path.Combine(collision, "Dodávateľ A_2025-01-01_2025-01-01_21.xml"));
+            Directory.CreateDirectory(Path.Combine(collision, "Dodávateľ A_2025-01-01_2025-01-01_00000077_21.xml"));
             report = Run(collision);
             Check(report.Renamed.Single().Destination.EndsWith("_22.xml", StringComparison.Ordinal) && File.ReadAllText(blocked) == "nedotknut", "Cisla rezervuju aj necitatelne XML a rovnako pomenovane adresare");
             var race = Put(collision, "race.xml", a); int name = 0, guard = 0;
@@ -143,7 +165,7 @@ internal static class RenameTests
                 window.Show(); await window.OpenPath(uiPath);
                 Check(window.RenameButtonForTest.IsEnabled && !window.NavigationVisible, "Premenuj je dostupne hore aj pri jedinej fakture");
                 await window.TestRenameInvoices();
-                Check(window.HasPdf && window.Title.StartsWith("Dodávateľ A_2026-11-27_2026-11-26_1.xml", StringComparison.Ordinal) && window.WorkflowTargetForTest == targets[1].Path, "Po premenovani zostane otvoreny ten isty doklad aj jeho ciel");
+                Check(window.HasPdf && window.Title.StartsWith("Dodávateľ A_2026-11-27_2026-11-26_00123456_1.xml", StringComparison.Ordinal) && window.WorkflowTargetForTest == targets[1].Path, "Po premenovani s VS zostane otvoreny ten isty doklad aj jeho ciel");
                 if (canRender)
                 {
                     await window.Capture(Path.Combine(output, "rename-light.png"), true);

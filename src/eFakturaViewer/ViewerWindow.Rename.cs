@@ -17,7 +17,7 @@ internal sealed partial class ViewerWindow
         movingInvoices = true; RefreshWorkflowButtons();
         try
         {
-            AppDialog.Work(this, "Premenovanie faktúr", "Načítavam dodávateľov a dátumy…", (progress, token) =>
+            AppDialog.Work(this, "Premenovanie faktúr", "Načítavam dodávateľov, dátumy a variabilné symboly…", (progress, token) =>
             {
                 report = InvoiceRenamer.Run(directory, progress, token); return Task.CompletedTask;
             }, p => p < 40 ? $"Kontrolujem názvy · {p} %" : $"Premenúvam faktúry · {p} %");

@@ -112,7 +112,7 @@ internal sealed partial class ViewerWindow : Window
         fitWidthButton = VisualStyle.Button("width", "Prispôsobiť šírke", "Prispôsobiť šírke", () => Fit(FitMode.Width));
         viewing.Children.Add(fitHeightButton); viewing.Children.Add(fitWidthButton);
         viewing.Children.Add(CreateZoomControl());
-        renameButton = VisualStyle.Button("rename", "Premenuj", "Premenuje všetky FA tak, že dá do názvu súboru názov dodávateľa", () => _ = RenameInvoices());
+        renameButton = VisualStyle.Button("rename", "Premenuj", "Premenuje všetky faktúry v priečinku podľa dodávateľa, dátumov, variabilného symbolu a poradového čísla.", () => _ = RenameInvoices());
         attachmentsButton = CreateAttachmentsButton();
         viewing.Children.Add(renameButton); viewing.Children.Add(embeddedSwitch); viewing.Children.Add(attachmentsButton);
         Grid.SetRow(sources, 3); Grid.SetColumnSpan(sources, 2); header.Children.Add(sources);
