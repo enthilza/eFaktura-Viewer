@@ -60,7 +60,9 @@ Variabilný symbol sa číta z poľa `cac:PaymentMeans/cbc:PaymentID`. Aplikáci
 
 Zakázané znaky v názve dodávateľa aplikácia nahradí pomlčkou a diakritiku zachová. Veľmi dlhý názov dodávateľa skráti na 120 znakov. Bez použiteľného názvu dodávateľa alebo platného dátumu vystavenia súbor ponechá a uvedie dôvod.
 
-Súbory sa spracujú podľa času poslednej úpravy od najstaršieho. Pri rovnakom čase rozhodne pôvodný názov. Každý dodávateľ má samostatný číselný rad od 1. Dodávatelia s rovnakým názvom po očistení používajú spoločný rad. **Už pomenované faktúry si ponechajú aj staršie názvy bez variabilného symbolu.** Nové faktúry pokračujú za najvyšším poradovým číslom daného dodávateľa v priečinku bez ohľadu na dátumy či variabilný symbol.
+**Doplnenie VS do starších názvov.** Ak ste už faktúry premenovali staršou verziou, stlačte opäť **Premenuj**. Aplikácia vloží variabilný symbol pred pôvodné poradové číslo. Zachová názov dodávateľa a dátumy. Napríklad z `Dodávateľ_2026-11-27_2026-11-26_8.xml` vznikne `Dodávateľ_2026-11-27_2026-11-26_00123456_8.xml`. Ak sa symbol nedá určiť, doplní sa `bez-VS`. Ak sa neskôr v XML objaví jednoznačný symbol, nahradí toto označenie. Názvy s číselným VS zostanú nezmenené.
+
+Súbory sa spracujú podľa času poslednej úpravy od najstaršieho. Pri rovnakom čase rozhodne pôvodný názov. Každý dodávateľ má samostatný číselný rad od 1. Dodávatelia s rovnakým názvom po očistení používajú spoločný rad. Nové faktúry pokračujú za najvyšším poradovým číslom daného dodávateľa v priečinku bez ohľadu na dátumy či variabilný symbol.
 
 **Existujúci súbor sa neprepíše.** Premenovanie používa otvorený zdrojový súbor a systémový zákaz prepísania cieľa. Ak cieľ vznikne až počas operácie, aplikácia skúsi ďalšie poradové číslo. Obsah XML aj vložených príloh zostáva rovnaký. Ostatné súbory a podpriečinky sa nespracujú. Aktuálna faktúra zostane otvorená pod novým názvom a jej priradenie v profile používateľa sa zachová.
 

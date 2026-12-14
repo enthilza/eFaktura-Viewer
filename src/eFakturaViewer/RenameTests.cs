@@ -43,7 +43,7 @@ internal static class RenameTests
             new Preferences { CheckUpdates = false }.Save();
             var source = Dir("davka"); var a = Xml("Dodávateľ A", paymentIds: ["  00123456  "]); var b = Xml("Dodávateľ B", tax: null);
             var first = Put(source, "z-guid.XML", a, 1); var second = Put(source, "a-guid.xml", a, 2); var third = Put(source, "b-guid.xml", b, 3);
-            var keep = Put(source, "Dodávateľ A_2025-02-03_2025-02-01_8.xml", a, 9);
+            var keep = Put(source, "Dodávateľ A_2025-02-03_2025-02-01_00123456_8.xml", a, 9);
             var other = Put(source, "config.xml", Encoding.UTF8.GetBytes("<settings/>"));
             var text = Put(source, "poznamka.txt", Encoding.UTF8.GetBytes("ponechať"));
             var nested = Put(Dir("davka/podpriecinok"), "vnorena.xml", a);
@@ -61,6 +61,43 @@ internal static class RenameTests
             report = Run(source); Check(report.Renamed.Count == 0 && report.AlreadyNamed == 4 && report.Problems.Count == 0, "Opakovane Premenuj nezmeni uz pomenovane faktury");
             Put(source, "novy-guid.xml", a, 0); report = Run(source);
             Check(report.Renamed.Single().Destination.EndsWith("_11.xml", StringComparison.Ordinal), "Neskor dorucena starsia faktura pokracuje za existujucim maximom");
+
+            var mixed = Dir("stare-nazvy");
+            const string stem = "Dodávateľ A_2026-11-27_2026-11-26_";
+            for (int i = 1; i <= 16; i++)
+                Put(mixed, stem + (i <= 3 ? "00123456_" : "") + i + ".xml", a, 17 - i);
+            var credit = new XDocument(Invoice.Load(Path.Combine(examples, "04_dobropis.xml"), CancellationToken.None).Xml);
+            credit.Root!.Elements(Invoice.A + "PaymentMeans").Remove();
+            credit.Root.SetElementValue(Invoice.C + "BuyerReference", "87654321");
+            credit.Root.SetElementValue(Invoice.C + "IssueDate", "2026-11-27");
+            credit.Root.SetElementValue(Invoice.C + "TaxPointDate", null);
+            var creditBytes = Encoding.UTF8.GetBytes(credit.ToString());
+            var creditStem = InvoiceRenamer.Supplier(Invoice.Parse(creditBytes)) + "_2026-11-27_bez-datumu-ZP_";
+            Put(mixed, creditStem + "2.xml", creditBytes);
+            report = Run(mixed);
+            Check(report.Problems.Count == 0 && report.Renamed.Count == 14 && report.AlreadyNamed == 3 &&
+                Enumerable.Range(1, 16).All(i => File.GetLastWriteTimeUtc(Path.Combine(mixed, stem + "00123456_" + i + ".xml")).Minute == 17 - i),
+                "Stare nazvy dostanu VS bez precislovania podla casu upravy, tri hotove zostanu");
+            Check(File.ReadAllBytes(Path.Combine(mixed, creditStem + "bez-VS_2.xml")).SequenceEqual(creditBytes),
+                "Dobropis bez platby nepouzije referenciu odberatela ako VS a zachova udaje aj cislo");
+            report = Run(mixed);
+            Check(report.Problems.Count == 0 && report.Renamed.Count == 0 && report.AlreadyNamed == 17,
+                "Opakovane doplnenie VS uz nezmeni ziaden nazov");
+
+            var upgrade = Dir("kolizia-vs");
+            var old = Put(upgrade, stem + "4.xml", a);
+            var occupied = Put(upgrade, stem + "00123456_4.xml", Xml("Dodávateľ A", paymentIds: ["00123456"]));
+            var untouched = File.ReadAllBytes(occupied);
+            Put(upgrade, stem + "8.xml", a);
+            Put(upgrade, "A_B_2026-11-27_bez-datumu-ZP_bez-VS_7.XML", Xml("A_B", tax: null, paymentIds: ["/VS0012/SS34"]));
+            report = Run(upgrade);
+            Check(report.Problems.Count == 0 && File.ReadAllBytes(occupied).SequenceEqual(untouched) &&
+                report.Renamed.Single(x => x.Source.Equals(old, StringComparison.OrdinalIgnoreCase)).Destination
+                    .Equals(Path.Combine(upgrade, stem + "00123456_9.xml"), StringComparison.OrdinalIgnoreCase) &&
+                File.ReadAllBytes(Path.Combine(upgrade, stem + "00123456_9.xml")).SequenceEqual(a),
+                "Pri obsadenom nazve s VS zostanu oba subory a nove cislo nasleduje za maximom starsich nazvov");
+            Check(File.Exists(Path.Combine(upgrade, "A_B_2026-11-27_bez-datumu-ZP_0012_7.XML")),
+                "Ak uz XML obsahuje jednoznacny VS, nahradi sa aj bez-VS v nazve");
 
             var symbols = Dir("symboly");
             Put(symbols, "a.xml", Xml("A_B", paymentIds: ["", "/VS000078/SS55/KS0308", "000078"]), 1);
@@ -157,7 +194,7 @@ internal static class RenameTests
             var disposed = DirectoryBatchLock.Acquire(locking); disposed.Dispose();
             Reject(disposed.EnsureHeld, "Strata povodneho handle nepokusi tiche opatovne ziskanie zamku");
 
-            var ui = Dir("okno"); var uiPath = Put(ui, "nahodny-nazov.xml", a);
+            var ui = Dir("okno"); var uiPath = Put(ui, stem + "1.xml", a);
             WorkflowStore.SetFolders(targets); WorkflowStore.Assign(uiPath, a, targets[1].Id);
             var window = new ViewerWindow(null);
             try

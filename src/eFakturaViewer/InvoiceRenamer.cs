@@ -18,9 +18,10 @@ internal sealed class RenameReport
 internal static class InvoiceRenamer
 {
     internal const string MissingTaxDate = "bez-datumu-ZP";
-    sealed record Candidate(string Path, string Supplier, string Prefix, string Fingerprint, DateTime Modified);
+    const string MissingSymbol = "bez-VS";
+    sealed record Candidate(string Path, string Supplier, string Prefix, string? PreferredName, string Fingerprint, DateTime Modified);
     // Starsie nazvy nemaju cast s VS. Oba tvary rezervuju posledne cislo v tom istom rade dodavatela.
-    static readonly Regex Named = new(@"^(?<supplier>.+)_(?<issue>\d{4}-\d{2}-\d{2})_(?<tax>\d{4}-\d{2}-\d{2}|bez-datumu-ZP)_(?:(?:[0-9]+|bez-VS)_)?(?<number>[1-9][0-9]*)\.xml$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    static readonly Regex Named = new(@"^(?<supplier>.+)_(?<issue>\d{4}-\d{2}-\d{2})_(?<tax>\d{4}-\d{2}-\d{2}|bez-datumu-ZP)_(?:(?<vs>[0-9]+|bez-VS)_)?(?<number>[1-9][0-9]*)\.xml$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     // Rezerva na dlhy nazov dodavatela, datumy a koncove cislo. Prilis dlhu referenciu neskracujeme na iny VS.
     static readonly Regex PaymentSymbol = new(@"\A(?<vs>[0-9]{1,64})\z|(?:\A|/)\s*VS\s*(?:[:=]\s*)?(?<vs>[0-9]{1,64})\s*(?=/|\z)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
@@ -63,11 +64,11 @@ internal static class InvoiceRenamer
             foreach (Match match in PaymentSymbol.Matches(payment.Value.Trim()))
             {
                 var value = match.Groups["vs"].Value;
-                if (symbol != null && symbol != value) return "bez-VS";
+                if (symbol != null && symbol != value) return MissingSymbol;
                 symbol = value;
             }
         }
-        return symbol ?? "bez-VS";
+        return symbol ?? MissingSymbol;
     }
     internal static string Prefix(Invoice invoice, string supplier)
     {
@@ -76,14 +77,13 @@ internal static class InvoiceRenamer
             (string.IsNullOrWhiteSpace(tax) ? MissingTaxDate : DatePart(tax, "dátum zdaniteľného plnenia")) + "_" +
             VariableSymbol(invoice) + "_";
     }
-    static bool Existing(string path, out string supplier, out long number)
+    static Match? Existing(string path)
     {
-        var match = Named.Match(Path.GetFileName(path)); supplier = match.Groups["supplier"].Value; number = 0;
-        if (!match.Success || !DateOnly.TryParseExact(match.Groups["issue"].Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)) return false;
+        var match = Named.Match(Path.GetFileName(path));
+        if (!match.Success || !DateOnly.TryParseExact(match.Groups["issue"].Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)) return null;
         var tax = match.Groups["tax"].Value;
-        if (!tax.Equals(MissingTaxDate, StringComparison.OrdinalIgnoreCase) && !DateOnly.TryParseExact(tax, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)) return false;
-        if (!long.TryParse(match.Groups["number"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out number)) number = long.MaxValue;
-        return true;
+        if (!tax.Equals(MissingTaxDate, StringComparison.OrdinalIgnoreCase) && !DateOnly.TryParseExact(tax, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)) return null;
+        return match;
     }
     internal static RenameReport Run(string directory, IProgress<int>? progress, CancellationToken token)
     {
@@ -97,7 +97,12 @@ internal static class InvoiceRenamer
         // Nevyprazdnene medzery v cislovani nevyuzivame: pokracujeme za najvyssim cislom.
         var entries = Directory.GetFileSystemEntries(directory);
         foreach (var entry in entries)
-            if (Existing(entry, out var supplier, out var number)) highest[supplier] = Math.Max(highest.GetValueOrDefault(supplier), number);
+        {
+            if (Existing(entry) is not { } named) continue;
+            var supplier = named.Groups["supplier"].Value;
+            if (!long.TryParse(named.Groups["number"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var number)) number = long.MaxValue;
+            highest[supplier] = Math.Max(highest.GetValueOrDefault(supplier), number);
+        }
         var paths = entries.Where(p => Path.GetExtension(p).Equals(".xml", StringComparison.OrdinalIgnoreCase) && !Directory.Exists(p)).ToArray();
         for (int i = 0; i < paths.Length; i++)
         {
@@ -108,8 +113,22 @@ internal static class InvoiceRenamer
                 var path = ViewerWindow.CanonicalPath(paths[i]); var invoice = Invoice.Load(path, token);
                 if (!invoice.IsInvoice) { report.OtherXml++; continue; }
                 var supplier = Supplier(invoice);
-                if (Existing(path, out var namedSupplier, out _) && supplier.Equals(namedSupplier, StringComparison.OrdinalIgnoreCase)) { report.AlreadyNamed++; continue; }
-                candidates.Add(new(path, supplier, Prefix(invoice, supplier), WorkflowStore.Fingerprint(invoice.Source), File.GetLastWriteTimeUtc(path)));
+                string prefix;
+                string? preferredName = null;
+                if (Existing(path) is { } named && supplier.Equals(named.Groups["supplier"].Value, StringComparison.OrdinalIgnoreCase))
+                {
+                    // Starsi nazov uz ma pridelene cislo. Vlozime iba VS, aj ked
+                    // dodavatel obsahuje podciarkovniky. Hotovy ciselny VS nemenime.
+                    var vs = named.Groups["vs"];
+                    if (vs.Success && !vs.Value.Equals(MissingSymbol, StringComparison.OrdinalIgnoreCase)) { report.AlreadyNamed++; continue; }
+                    var symbol = VariableSymbol(invoice);
+                    if (vs.Success && symbol == MissingSymbol) { report.AlreadyNamed++; continue; }
+                    var numberIndex = named.Groups["number"].Index;
+                    prefix = named.Value[..(vs.Success ? vs.Index : numberIndex)] + symbol + "_";
+                    preferredName = prefix + named.Value[numberIndex..];
+                }
+                else prefix = Prefix(invoice, supplier);
+                candidates.Add(new(path, supplier, prefix, preferredName, WorkflowStore.Fingerprint(invoice.Source), File.GetLastWriteTimeUtc(path)));
             }
             catch (BatchLockLostException e) { report.Problems.Add(e.Message); return report; }
             catch (OperationCanceledException) { report.Cancelled = true; return report; }
@@ -124,8 +143,12 @@ internal static class InvoiceRenamer
             try
             {
                 batchLock.EnsureHeld();
+                // Pri kolizii aj pocas samotneho premenovania skusime dalsie
+                // cislo za maximom dodavatela, povodny ciel nikdy neprepiseme.
+                var preferredName = item.PreferredName;
                 string NextName()
                 {
+                    if (preferredName is { } first) { preferredName = null; return first; }
                     var last = highest.GetValueOrDefault(item.Supplier);
                     if (last == long.MaxValue) throw new IOException("Poradové číslo dodávateľa je príliš veľké.");
                     highest[item.Supplier] = ++last;
