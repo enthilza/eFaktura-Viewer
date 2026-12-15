@@ -8,7 +8,8 @@ namespace eFakturaViewer;
 // BT-7 nie je datum dodania BT-72 a cislo objednavky nenahradza cislo dodacieho listu.
 internal sealed class DeliveryCheck
 {
-    sealed class Field(string title, string key, string headerPath, string header, Func<string, bool> valid)
+    sealed class Field(string title, string key, string headerPath, string header, Func<string, bool> valid,
+        InvoicRow single, InvoicRow multiple)
     {
         readonly RowRanges invalid = new();
         internal RowRanges Missing { get; } = new();
@@ -38,14 +39,15 @@ internal sealed class DeliveryCheck
             // Pri jednej dodavke spolocna hodnota plati pre vsetky polozky. Pri viacerych
             // dodacich listoch datum z hlavicky neurcuje datum jednotlivych dodavok.
             bool useHeader = !consolidated && valid(header);
+            var source = consolidated ? multiple : single;
             string path = itemPath + key + " · BT-161";
-            if (invalid.Count > 0) yield return new(title + " – neplatná hodnota", path, invalid, CheckArea.Delivery);
+            if (invalid.Count > 0) yield return new(title + " – neplatná hodnota", path, invalid, CheckArea.Delivery, source);
             var missing = unresolved ?? Missing;
             if (!useHeader && missing.Count > 0)
             {
                 bool headerInvalid = !consolidated && header.Length > 0;
                 yield return new(title + (headerInvalid ? " – neplatný údaj v hlavičke a chýbajúci údaj v položkách" : " – chýba"),
-                    consolidated ? path : headerPath + "\n" + path, missing, CheckArea.Delivery);
+                    consolidated ? path : headerPath + "\n" + path, missing, CheckArea.Delivery, source);
             }
         }
     }
@@ -66,11 +68,14 @@ internal sealed class DeliveryCheck
         var gln = id?.Value.Trim() ?? "";
         // Identifikator dodacieho miesta nie je GLN odberatela ani sietova adresa 0245:DIC.
         if (gln.Length > 0 && (string?)id?.Attribute("schemeID") != "0088") gln = "?";
-        location = new("GLN miesta dodania (predajne alebo skladu)", "delivery_party_gln", "cac:Delivery/cac:DeliveryLocation/cbc:ID [0088] · BT-71", gln, ValidGln);
+        location = new("GLN miesta dodania (predajne alebo skladu)", "delivery_party_gln", "cac:Delivery/cac:DeliveryLocation/cbc:ID [0088] · BT-71", gln, ValidGln,
+            InvoicRow.HDR28, InvoicRow.LIN19);
         date = new("Dátum dodania", "delivery_date", "cac:Delivery/cbc:ActualDeliveryDate · BT-72", Value(delivery, "ActualDeliveryDate").Trim(),
-            s => DateOnly.TryParseExact(s, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _));
+            s => DateOnly.TryParseExact(s, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _),
+            InvoicRow.HDR08, InvoicRow.LIN20);
         note = new("Číslo dodacieho listu", "delivery_note_number", "cac:DespatchDocumentReference/cbc:ID · BT-16",
-            Value(root.Element(A + "DespatchDocumentReference"), "ID").Trim(), s => s.Length > 0);
+            Value(root.Element(A + "DespatchDocumentReference"), "ID").Trim(), s => s.Length > 0,
+            InvoicRow.HDR18, InvoicRow.LIN25);
         orderConsolidated = Value(root.Element(A + "OrderReference"), "ID").Trim().Equals("Consolidated Invoice", StringComparison.OrdinalIgnoreCase);
         itemPath = (invoice.Credit ? "CreditNoteLine" : "InvoiceLine") + "/Item/AdditionalItemProperty · ";
     }

@@ -89,6 +89,13 @@ internal static class WindowPlacement
         if (maximize && saved?.Maximized == true) window.WindowState = WindowState.Maximized;
     }
 
+    internal static double WorkWidth(Window owner)
+    {
+        var monitor = MonitorFromWindow(new WindowInteropHelper(owner).Handle, 2);
+        var work = Info(monitor).Work;
+        return work.Right > work.Left ? (work.Right - work.Left) * 96d / Dpi(monitor) : SystemParameters.WorkArea.Width;
+    }
+
     internal static SavedWindow? Capture(Window window)
     {
         var handle = new WindowInteropHelper(window).Handle;

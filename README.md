@@ -52,6 +52,10 @@ Pri jednej dodávke stačí príslušný údaj v hlavičke alebo pri každej pol
 - Pri zbernej faktúre sa kontroluje začiatok a koniec fakturačného obdobia. Ak v hlavičke chýbajú, stačia platné dátumy dodania na všetkých položkách. Dátum zdaniteľného plnenia sa kontroluje samostatne.
 - Ďalšie kontroly zahŕňajú identifikačné a adresné údaje partnerov, splatnosť, spôsob úhrady, variabilný symbol, IBAN, BIC, odkazy na pôvodné doklady, EAN tovaru, typ položky, údaje o zľavách a zastúpenie sadzieb v rozpise DPH. Konštantný symbol sa nevyžaduje. Limit 25 000 položiek pre INVOIC je iba upozornením a nemení rozsah náhľadu.
 
+**Odkazy na štruktúru INVOIC.** Pri upozorneniach rozšíreného dokladu, ktoré majú zodpovedajúce pole v štruktúre INVOIC, sa zobrazí označenie riadka a vysvetlenie povinnosti. Napríklad číslo dodacieho listu pri jednotkovej fakturácii patrí do hlavičky (HDR 18). Pri sumárnej fakturácii patrí ku každej položke (LIN 25).
+
+V oficiálnom vydaní je pod vysvetlením výrez príslušného riadka PDF. Kliknite naň alebo na **Zväčšiť**. V detaile môžete tlačidlom **Kopírovať výrez** skopírovať pôvodný riadok ako obrázok. Tlačidlo **Kopírovať** v zozname upozornení skopíruje text vrátane odkazov a vysvetlení. Výrezy sú súčasťou EXE a fungujú bez internetu. Pri zostavení z verejných zdrojov bez obrazových podkladov sú dostupné textové odkazy a vysvetlenia.
+
 Kontrola prebieha v počítači a nemení obsah XML. Nezahŕňa úplnú validáciu Peppol, kontrolu výpočtov ani podmienky závislé od obchodných dohôd či externých údajov. Upozornenia neblokujú prezeranie ani prácu so súbormi.
 
 ## Vzhľad generovanej faktúry

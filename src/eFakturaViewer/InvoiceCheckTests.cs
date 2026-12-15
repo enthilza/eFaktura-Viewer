@@ -10,7 +10,7 @@ namespace eFakturaViewer;
 
 internal static class InvoiceCheckTests
 {
-    internal static void Run(string examples, List<string> checks)
+    internal static Invoice Run(string examples, List<string> checks)
     {
         void Check(bool ok, string description)
         {
@@ -21,6 +21,18 @@ internal static class InvoiceCheckTests
         static InvoiceCheck RunCheck(XElement r) => InvoiceCheck.Run(ParseDoc(r), CancellationToken.None);
         static void SetProperty(XElement line, string name, string value) =>
             line.Element(A + "Item")!.Add(new XElement(A + "AdditionalItemProperty", new XElement(C + "Name", name), new XElement(C + "Value", value)));
+        var resources = typeof(Invoice).Assembly.GetManifestResourceNames();
+        Check(resources.All(n => !n.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)), "V aplikacii nie je vlozene cele PDF");
+        var snippets = resources.Where(n => n.StartsWith("Invoic.", StringComparison.Ordinal)).ToArray();
+        if (snippets.Length > 0)
+        {
+            var codes = Enum.GetValues<InvoicRow>();
+            Check(snippets.Length == codes.Length && codes.All(code => !code.Caption().Contains("stran") &&
+                InvoicExtract.Load(code) is { PixelWidth: 2960, PixelHeight: >= 32 and <= 320 }),
+                "Vsetky schvalene vyrezy INVOIC su citatelne a maju rozmery riadkov");
+        }
+        Check(InvoicRow.LIN18.Explanation().Contains("nepovinný") && InvoicRow.LIN27_29.Explanation().Contains("nepovinný"),
+            "Volitelne riadky nemaju byt oznacene ako povinne");
         const string gln = "1234567890128";
         var basic = XElement.Load(System.IO.Path.Combine(examples, "01_zaklad.xml"));
         Check(RunCheck(basic).Issues.Any(i => i.Path.Contains("BR-61")), "Pri prevode sa kontroluje ucet prijemcu");
@@ -51,6 +63,7 @@ internal static class InvoiceCheckTests
         var result = RunCheck(bad);
         Check(result.Issues.Count == 6 && result.Issues.All(x => !x.Delivery) &&
             result.Issues.Count(x => x.Rows.Count == 1) == 2, "Naraz odhali prazdne pole, cudzi menny priestor, chybajuce atributy aj referenciu");
+        Check(result.Issues.All(i => i.Reference == null), "Zakladny BIS3 nezobrazuje odkazy na INVOIC");
         var credit = XElement.Load(System.IO.Path.Combine(examples, "04_dobropis.xml"));
         credit.Element(A + "CreditNoteLine")!.Element(C + "CreditedQuantity")!.Remove();
         Check(RunCheck(credit).Issues.Any(i => i.Path == "cac:CreditNoteLine/cbc:CreditedQuantity"), "Dobropis kontroluje vlastne elementy mnozstva");
@@ -99,6 +112,15 @@ internal static class InvoiceCheckTests
         var noOrder = new XElement(complete);
         noOrder.Descendants(A + "AdditionalItemProperty").Single(e => Value(e, "Name") == "ordered_by_gln").Remove();
         Check(RunCheck(noOrder).Issues.Single().Path.Contains("ordered_by_gln"), "GLN objednavatela sa kontroluje samostatne");
+        var simple = new XElement(complete);
+        simple.Element(A + "DespatchDocumentReference")!.Remove();
+        Check(RunCheck(simple).Issues.Single().Reference == InvoicRow.HDR18 && InvoicRow.HDR18.Caption() == "INVOIC  ·  HDR 18",
+            "Jednotkova faktura pouziva pre dodaci list HDR 18");
+        simple.Element(C + "IssueDate")!.Remove();
+        simple.Element(A + "InvoiceLine")!.Element(C + "InvoicedQuantity")!.Attribute("unitCode")!.Remove();
+        var shared = RunCheck(simple).Issues;
+        Check(shared.Any(i => i.Reference == InvoicRow.HDR05) && shared.Any(i => i.Reference == InvoicRow.LIN13),
+            "Spolocne polia v rozsirenej fakture maju odkaz na spravny riadok INVOIC");
         var broken = new XElement(complete);
         var brokenSupplier = broken.Element(A + "AccountingSupplierParty")!.Element(A + "Party")!;
         brokenSupplier.Element(A + "PartyIdentification")!.Element(C + "ID")!.SetAttributeValue("schemeID", "0245");
@@ -109,11 +131,11 @@ internal static class InvoiceCheckTests
         broken.Descendants(A + "FinancialInstitutionBranch").Remove();
         broken.Descendants(A + "StandardItemIdentification").Remove();
         var problems = RunCheck(broken);
-        Check(new[] { "HDR30", "HDR31", "HDD23", "HDR06", "HDR37", "HDR43", "LIN03" }.All(code =>
-            problems.Issues.Any(i => i.Area == CheckArea.Invoic && i.Path.Contains(code))), "Chybajuce udaje INVOIC sa hlasia oddelene od BIS3");
+        Check(new[] { InvoicRow.HDR30, InvoicRow.HDR31, InvoicRow.HDD23, InvoicRow.HDR06, InvoicRow.HDR37, InvoicRow.HDR43, InvoicRow.LIN03 }.All(code =>
+            problems.Issues.Any(i => i.Area == CheckArea.Invoic && i.Reference == code)), "Chybajuce udaje INVOIC sa hlasia oddelene od BIS3");
         var corrected = new XElement(complete);
         corrected.SetElementValue(C + "InvoiceTypeCode", "383");
-        Check(RunCheck(corrected).Issues.Single().Path.Contains("HDR20"), "Vrubopis potrebuje odkaz na povodny doklad");
+        Check(RunCheck(corrected).Issues.Single().Reference == InvoicRow.HDR20_22, "Vrubopis potrebuje odkaz na povodny doklad");
         corrected.Add(new XElement(A + "BillingReference", new XElement(A + "InvoiceDocumentReference",
             new XElement(C + "ID", "FA-1"), new XElement(C + "IssueDate", "2026-01-02"))));
         SetProperty(corrected.Element(A + "InvoiceLine")!, "invoice_reference_number", "FA-1");
@@ -130,13 +152,23 @@ internal static class InvoiceCheckTests
         grouped.Add(groupSecond);
         Check(RunCheck(grouped).Issues.Count == 0, "Obdobie zberneho dokladu mozno urcit z datumov vsetkych poloziek");
         groupSecond.Descendants(C + "Value").Single(x => x.Value == "2026-01-03").Parent!.Remove();
-        Check(RunCheck(grouped).Issues.Any(i => i.Path.Contains("HDR09")), "Jeden datum neurcuje obdobie vsetkych dodavok");
+        Check(RunCheck(grouped).Issues.Any(i => i.Reference == InvoicRow.HDR09_10), "Jeden datum neurcuje obdobie vsetkych dodavok");
         grouped.Add(new XElement(A + "InvoicePeriod", new XElement(C + "StartDate", "2026-01-02"), new XElement(C + "EndDate", "2026-01-04")));
         Check(RunCheck(grouped).Issues.Single().Rows.ToString() == "2", "Obdobie v hlavicke nenahradi datum dodania polozky");
         var withoutLocation = new XElement(grouped);
         withoutLocation.Descendants(A + "AdditionalItemProperty").Where(e => Value(e, "Name") == "delivery_party_gln").Remove();
         withoutLocation.Elements(A + "InvoiceLine").Last().Descendants(A + "AdditionalItemProperty").Single(e => Value(e, "Name") == "delivery_note_number").Remove();
         var partial = RunCheck(withoutLocation);
+        Check(partial.Issues.Any(i => i.Reference == InvoicRow.LIN19) && partial.Issues.Any(i => i.Reference == InvoicRow.LIN20),
+            "Miesto a datum dodania pri zbernej fakture odkazuju na LIN 19 a LIN 20");
+        var missingNote = new XElement(grouped);
+        missingNote.Elements(A + "InvoiceLine").Last().Descendants(A + "AdditionalItemProperty").Single(e => Value(e, "Name") == "delivery_note_number").Remove();
+        missingNote.Elements(A + "InvoiceLine").Last().Element(A + "Item")!.Add(new XElement(A + "AdditionalItemProperty",
+            new XElement(C + "Name", "delivery_date"), new XElement(C + "Value", "2026-01-03")));
+        var noteIssue = RunCheck(missingNote).Issues.Single();
+        Check(noteIssue.Reference == InvoicRow.LIN25 && noteIssue.Rows.ToString() == "2" &&
+            InvoicRow.LIN25.Caption() == "INVOIC  ·  LIN 25" && InvoicRow.LIN25.Explanation().Contains("sumárnej"),
+            "Chybajuci dodaci list na druhej polozke odkazuje na LIN 25 a podmienku sumarnej fakturacie");
         Check(partial.ByDespatch.ToString() == "1" && partial.Issues.Any(i => i.Path.Contains("delivery_party_gln") && i.Rows.ToString() == "2"),
             "Pri zbernej fakture sa nahrada prevadzky dodacim listom posudzuje pre kazdu polozku");
         var lineGln = groupSecond.Descendants(A + "AdditionalItemProperty").Single(e => Value(e, "Name") == "delivery_party_gln");
@@ -172,9 +204,19 @@ internal static class InvoiceCheckTests
         Check(RunCheck(root).Issues.Any(i => i.Path.EndsWith("AdditionalItemProperty/cbc:Value")), "Pouzita vlastnost vyzaduje aj neprazdnu hodnotu");
         try { InvoiceCheck.Run(ParseDoc(basic), new CancellationToken(true)); throw new InvalidOperationException("Nezrusena kontrola"); }
         catch (OperationCanceledException) { checks.Add("Neaktualnu kontrolu mozno pri listovani zrusit"); }
+        return ParseDoc(missingNote);
     }
 
-    internal static void Dialog(ViewerWindow window, string output, bool light)
+    static IEnumerable<Button> Buttons(DependencyObject parent)
+    {
+        foreach (var child in LogicalTreeHelper.GetChildren(parent).OfType<DependencyObject>())
+        {
+            if (child is Button button) yield return button;
+            else foreach (var nested in Buttons(child)) yield return nested;
+        }
+    }
+
+    internal static void Dialog(ViewerWindow window, string? output, bool light, Invoice sample)
     {
         // Skutocne kliknutie otvara modalne okno. Uzavrieme ho z jeho vlastnej slucky sprav.
         bool opened = false;
@@ -185,11 +227,37 @@ internal static class InvoiceCheckTests
             try
             {
                 opened = dialog.Title == "Kontrola údajov";
-                SelfTest.SaveWindow(dialog, System.IO.Path.Combine(output, light ? "check-light.png" : "check-dark.png"));
+                if (output != null) SelfTest.SaveWindow(dialog, System.IO.Path.Combine(output, light ? "check-light.png" : "check-dark.png"));
             }
             finally { dialog.Close(); }
         }));
         window.ProfileForTest.IssuesButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if (!opened) throw new InvalidOperationException("Tlacidlo neotvorilo podrobnosti kontroly");
+
+        var example = window.CheckDialog(sample, InvoiceCheck.Run(sample, default));
+        if (!light) example.Width = 334;
+        example.Show();
+        try
+        {
+            example.UpdateLayout();
+            if (output != null) SelfTest.SaveWindow(example, System.IO.Path.Combine(output, light ? "lin25-light.png" : "lin25-narrow-dark.png"));
+            if (InvoicExtract.Load(InvoicRow.LIN25) == null) return;
+            var zoom = Buttons(example).Single(b => b.Tag is InvoicRow.LIN25);
+            bool enlarged = false;
+            example.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+            {
+                var detail = example.OwnedWindows.OfType<AppDialog>().SingleOrDefault();
+                if (detail == null) return;
+                try
+                {
+                    enlarged = detail.Title == InvoicRow.LIN25.Caption();
+                    if (output != null) SelfTest.SaveWindow(detail, System.IO.Path.Combine(output, light ? "extract-light.png" : "extract-dark.png"));
+                }
+                finally { detail.Close(); }
+            }));
+            zoom.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (!enlarged) throw new InvalidOperationException("Chyba zvacseny vyrez LIN 25");
+        }
+        finally { example.Close(); }
     }
 }

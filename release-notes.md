@@ -1,11 +1,9 @@
-# eFaktura Viewer 1.3.6
+# eFaktura Viewer 1.3.7
 
-Pri otvorení faktúry alebo dobropisu sa skontrolujú povinné údaje BIS3. Ak niektoré chýbajú, vedľa názvu aplikácie sa zobrazí **červené „i“**.
+V okne **Kontrola údajov** pri rozšírených faktúrach a dobropisoch nájdete pod príslušným upozornením výrez zo štruktúry správy INVOIC. Označenie riadka a vysvetlenie ukážu, kedy je údaj povinný.
 
-- Kliknutím zobrazíte upozornenia s cestou v XML a číslami dotknutých položiek. Celý zoznam môžete skopírovať.
-- Pri rozšírených dokladoch FMCG sa osobitne kontroluje dátum dodania, GLN prevádzky a číslo dodacieho listu. Pri zberných dokladoch sa kontroluje každá položka.
-- GLN odberateľa (BT-46) sa vyžaduje aj vtedy, keď je uvedené DIČ alebo GLN objednávateľa. Aplikácia rozlišuje chýbajúci a neplatný GLN.
-- Samostatná časť uvádza upozornenia pre spracovanie INVOIC vrátane údajov o partneroch, platbe, položkách a rozpise DPH. Pri zbernej faktúre možno obdobie určiť aj z dátumov dodania na všetkých položkách.
-- Výsledok nájdete aj cez **⋯ → Kontrola údajov…**. Vzťahuje sa na celé XML aj pri rýchlom náhľade alebo zobrazení vloženého PDF.
+- Pri chýbajúcom čísle dodacieho listu sa pri jednotkovej fakturácii zobrazí HDR 18 a pri sumárnej fakturácii LIN 25.
+- Výrez otvoríte kliknutím na obrázok alebo tlačidlom **Zväčšiť**. Zväčšený náhľad umožňuje skopírovať pôvodný riadok ako obrázok.
+- Pri kopírovaní zoznamu upozornení sa do textu pridajú aj odkazy na príslušné riadky a vysvetlenia.
 
-Kontrola prebieha v počítači a nemení doklady. Ide o kontrolu vybraných údajov, ktorá nenahrádza úplnú validáciu Peppol.
+Výrezy sú súčasťou aplikácie a fungujú aj bez internetu. Kontrola základného BIS3 zostáva bez zmeny.

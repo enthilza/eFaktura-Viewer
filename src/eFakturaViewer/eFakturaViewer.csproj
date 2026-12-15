@@ -2,7 +2,7 @@
  <PropertyGroup>
   <OutputType>WinExe</OutputType><TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
   <UseWPF>true</UseWPF><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
-  <AssemblyName>eFakturaViewer</AssemblyName><Version>1.3.6</Version>
+  <AssemblyName>eFakturaViewer</AssemblyName><Version>1.3.7</Version>
   <ApplicationManifest>app.manifest</ApplicationManifest><ApplicationIcon>Assets/app.ico</ApplicationIcon>
   <!-- WPF a dokumentove kniznice vytvaraju cast objektov nepriamo. Trimming tu nezapinat
        bez samostatneho overenia; symboly v EXE pomahaju urcit riadok chyby bez dalsieho PDB suboru. -->
@@ -11,4 +11,16 @@
  <ItemGroup><PackageReference Include="PDFsharp-MigraDoc-WPF" Version="6.2.0" /></ItemGroup>
  <ItemGroup><EmbeddedResource Include="Assets/fmcg-properties.json" /><EmbeddedResource Include="Assets/update-public-key.xml" /><Resource Include="Assets/app.ico" /></ItemGroup>
  <ItemGroup><EmbeddedResource Include="Assets/*-notices.txt" /><EmbeddedResource Include="../../THIRD-PARTY-NOTICES.txt" Link="Assets/third-party-notices.txt" /></ItemGroup>
+ <!-- Verejne zdroje zostanu zostavitelne aj bez sukromnych podkladov. Do oficialneho
+      EXE patria len schvalene riadky. Ziadny wildcard na obsah priecinka s dokumentaciou. -->
+ <ItemGroup Condition="Exists('../../specifikacia/invoic-20251001')">
+  <InvoicRow Include="HDR02;HDR03;HDR05;HDR06;HDR08;HDR09_10;HDR11;HDR12;HDR18;HDR20_22;HDR21;HDR22;HDR24;HDR25;HDR26;HDR27;HDR28;HDR30;HDR31;HDR37;HDR39" />
+  <InvoicRow Include="HDR42;HDR43;HDR46;HDD02;HDD07;HDD11;HDD12;HDD13;HDD18;HDD22;HDD23;HDD24;LIN02;LIN03;LIN05" />
+  <InvoicRow Include="LIN06;LIN07;LIN10;LIN11;LIN12;LIN13;LIN15_17;LIN18;LIN19;LIN20;LIN25;LIN27_29;LIN34" />
+  <InvoicRow Include="SUM02_10;SUM05;SUM10;SUM20;SUM21;SUM30;SUM34" />
+  <InvoicRow Include="Limit" />
+  <EmbeddedResource Include="@(InvoicRow->'../../specifikacia/invoic-20251001/%(Identity).png')">
+   <LogicalName>Invoic.%(Filename).png</LogicalName>
+  </EmbeddedResource>
+ </ItemGroup>
 </Project>

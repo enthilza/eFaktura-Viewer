@@ -27,7 +27,8 @@ internal sealed class RowRanges
 }
 
 internal enum CheckArea { Bis, Delivery, Invoic }
-internal sealed record Finding(string Title, string Path, RowRanges Rows, CheckArea Area = CheckArea.Bis)
+internal sealed record Finding(string Title, string Path, RowRanges Rows, CheckArea Area = CheckArea.Bis,
+    InvoicRow? Reference = null)
 {
     internal bool Delivery => Area == CheckArea.Delivery;
 }
@@ -66,6 +67,9 @@ internal sealed class InvoiceCheck
         if (delivery != null && invoic != null)
         {
             result.Consolidated = delivery.Consolidated;
+            foreach (var (key, finding) in result.issues)
+                if (InvoicReference.ForBis(finding.Path, result.Consolidated) is { } source)
+                    result.issues[key] = finding with { Reference = source };
             foreach (var issue in delivery.Findings(invoic.HasBuyerGln).Concat(invoic.Finish(delivery, result.LinesChecked)))
                 result.issues.Add((issue.Title, issue.Path), issue);
             result.ByDespatch = delivery.ByDespatch;

@@ -62,7 +62,7 @@ internal static class SelfTest
         Reject(() => Invoice.Parse(Encoding.UTF8.GetBytes("<!DOCTYPE x [<!ENTITY y SYSTÉM 'file:///C:/secret'>]><x>&y;</x>")), "DTD a XXE");
         Reject(() => Invoice.Parse(Encoding.Unicode.GetPreamble().Concat(Encoding.Unicode.GetBytes("<?xml version='1.0' encoding='UTF-16'?><!DOCTYPE x [<!ENTITY y 'x'>]><x>&y;</x>")).ToArray()), "UTF16 DTD");
         var original = File.ReadAllText(Path.Combine(examples, "01_zaklad.xml"));
-        InvoiceCheckTests.Run(examples, checks);
+        var missingNote = InvoiceCheckTests.Run(examples, checks);
         var prefixed = original.Replace("cbc:", "b:").Replace("xmlns:cbc=", "xmlns:b=").Replace("cac:", "a:").Replace("xmlns:cac=", "xmlns:a=");
         Check(Invoice.Parse(Encoding.UTF8.GetBytes(prefixed)).Number == Invoice.Parse(Encoding.UTF8.GetBytes(original)).Number, "Lubovolne namespace prefixy");
         var badProfile = original.Replace(Invoice.Profile, Invoice.Profile + "-invalid");
@@ -145,14 +145,17 @@ internal static class SelfTest
             await window.Dispatcher.InvokeAsync(window.UpdateLayout, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             await Task.Delay(250);
             await window.Capture(Path.Combine(output, "viewer-dark.png"), false);
-            InvoiceCheckTests.Dialog(window, output, false);
+            InvoiceCheckTests.Dialog(window, output, false, missingNote);
             Check(PageInkVisible(Path.Combine(output, "viewer-dark.png")), "Po zmene lupy je PDF viditelne aj v tmavej scheme");
             var dialog = AppDialog.Preview(window); dialog.Show(); dialog.UpdateLayout(); SaveWindow(dialog, Path.Combine(output, "dialog-dark.png")); dialog.Close();
             await window.Capture(Path.Combine(output, "viewer-light.png"), true);
-            InvoiceCheckTests.Dialog(window, output, true);
+            InvoiceCheckTests.Dialog(window, output, true, missingNote);
             Check(PageInkVisible(Path.Combine(output, "viewer-light.png")), "Po prepnuti temy je faktúra viditelna aj vo vykreslenom okne");
             dialog = AppDialog.Preview(window); dialog.Show(); dialog.UpdateLayout(); SaveWindow(dialog, Path.Combine(output, "dialog-light.png")); dialog.Close();
         }
+        // Aj bez grafickeho vystupu sa da otvorit dialog a overit vyber spravneho riadka.
+        else InvoiceCheckTests.Dialog(window, null, false, missingNote);
+        checks.Add("Kontrola otvorila vysvetlenie INVOIC pre zbernu fakturu bez cisla strany");
         window.SetThemeForTest(false); Check(window.BackgroundAlpha is >= 241 and <= 243, "Tmave pozadie ma priblizne 95 % krytie");
         var darkInk = brand.TopLayer.Fill as SolidColorBrush;
         window.SetThemeForTest(true); Check(window.BackgroundAlpha is >= 241 and <= 243, "Svetle pozadie ma priblizne 95 % krytie");

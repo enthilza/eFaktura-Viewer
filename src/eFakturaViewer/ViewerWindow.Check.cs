@@ -59,6 +59,11 @@ internal sealed partial class ViewerWindow
                 }
                 lines.Children.Add(Text(finding.Path, "Muted", 12));
                 summary.AppendLine(finding.Path);
+                if (finding.Reference is { } source)
+                {
+                    lines.Children.Add(InvoicExtract.Preview(dialog, source));
+                    summary.AppendLine(source.Caption()).AppendLine(source.Explanation());
+                }
                 body.Children.Add(card);
             }
         }
