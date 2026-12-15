@@ -96,6 +96,7 @@ internal sealed partial class ViewerWindow : Window
         headerTools.VerticalAlignment = VerticalAlignment.Top;
         headerTools.Margin = new Thickness(0, 2, 0, 0);
         header.Children.Add(brand); header.Children.Add(headerTools);
+        brand.IssuesButton.Click += (_, _) => ShowInvoiceCheck();
         // V uzkom okne nechame zavretie vpravo hore. Profil sa zmesti pod nastroje
         // aj s dlhsim oznacenim vlozeneho PDF a pri listovani nemeni polohu.
         void ArrangeBrand() => Grid.SetRow(brand, header.ActualWidth - headerTools.ActualWidth < 222 ? 1 : 0);
@@ -237,10 +238,16 @@ internal sealed partial class ViewerWindow : Window
             dock.Visibility = files.Count <= 1 ? Visibility.Collapsed : Visibility.Visible;
             counter.Text = $"{files.FindIndex(x => string.Equals(x, currentPath, StringComparison.OrdinalIgnoreCase)) + 1} / {files.Count}";
             preferences.LastDirectory = directory; SaveSettings();
-            var loaded = await Task.Run(() => Invoice.Load(loadPath, token), token);
+            // Kontrola patri k rovnakej kopii XML ako nahlad. Bezi mimo vlakna okna
+            // aj pre riadky za prvymi piatimi stranami rychleho nahladu.
+            var (loaded, report) = await Task.Run(() =>
+            {
+                var doc = Invoice.Load(loadPath, token);
+                return (doc, doc.IsInvoice ? InvoiceCheck.Run(doc, token) : null);
+            }, token);
             if (id != sequence || closed) return; invoice = loaded; RefreshWorkflows();
             if (!loaded.IsInvoice) { ShowTree(loaded.Xml.Root, "Toto nie je eFaktúra."); status.Text = directoryWarning.Length > 0 ? directoryWarning : "XML štruktúra  •  Pravé tlačidlo: nástroje a ďalší súbor"; return; }
-            brand.SetProfile(loaded.Extended); RefreshAttachmentsButton();
+            brand.SetProfile(loaded.Extended, report); RefreshAttachmentsButton();
             sourceChanging = true; foreach (var a in loaded.Attachments) sources.Items.Add(a.Name); sources.SelectedIndex = loaded.Attachments.Count > 0 ? 0 : -1; embeddedSwitch.IsEnabled = loaded.Attachments.Count > 0; sourceChanging = false;
             // PDF priloha nemusi zodpovedat XML ani byt fakturou. Pri novom subore vzdy zaciname generovanym nahladom.
             await SelectSource(0);
@@ -480,6 +487,7 @@ internal sealed partial class ViewerWindow : Window
             for (int i = 0; i < invoice.Attachments.Count; i++) { var index = i + 1; Item("Vložené PDF: " + invoice.Attachments[i].Name, () => _ = SelectSource(index)); }
             foreach (var file in invoice.Files) Item("Otvoriť vo Windows: " + file.Name, () => _ = OpenAttachment(file));
         }
+        Item("Kontrola údajov…", ShowInvoiceCheck, brand.Report != null);
         Item("XML štruktúra", () => { if (invoice != null) ShowTree(invoice.Root, invoice.IsInvoice ? "Údaje XML" : "Toto nie je eFaktúra."); }, invoice != null);
         Item("Uložiť zobrazené PDF…   Ctrl+S", () => _ = SavePdf(), pdfBytes != null);
         Item("Tlačiť…   Ctrl+P", () => _ = Print(), pdf != null);

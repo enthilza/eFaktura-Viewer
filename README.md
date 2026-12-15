@@ -28,6 +28,32 @@ eFakturaViewer.exe "C:\Faktury\faktura.xml"
 - Pri inom XML sa zobrazí **„Toto nie je eFaktúra.“** a rozbaľovací strom prvkov a atribútov. Šípky v aktívnom strome ovládajú strom; na ďalší súbor použite spodné tlačidlá alebo kontextovú ponuku.
 - Pri poškodenom XML, DTD, neplatnej prílohe alebo nedostupnom súbore sa zobrazí chyba; ostatné súbory možno ďalej prezerať.
 
+## Kontrola údajov
+
+Po otvorení faktúry alebo dobropisu sa skontroluje celé XML vrátane položiek za poslednou stranou rýchleho náhľadu. **Červené „i“ pri názve aplikácie** otvorí zoznam upozornení. Stav kontroly je dostupný aj cez **⋯ → Kontrola údajov…**. Pri prepnutí na vložené PDF sa výsledok naďalej vzťahuje na XML.
+
+**BIS3.** Aplikácia kontroluje prítomnosť povinných údajov a atribútov v [štruktúre faktúry](https://docs.peppol.eu/poacc/billing/3.0/syntax/ubl-invoice/tree/) aj [dobropisu](https://docs.peppol.eu/poacc/billing/3.0/syntax/ubl-creditnote/tree/). Ak je voliteľná skupina v XML uvedená, kontrolujú sa aj jej povinné polia. Medzi vybrané podmienené kontroly patrí referencia odberateľa alebo objednávky, identifikácia dodávateľa, rozpis DPH, účet pri úhrade prevodom a splatnosť alebo platobné podmienky pri kladnej sume faktúry. Pri základnom BIS3 sa osobitné dodacie údaje FMCG nevyžadujú.
+
+**Dodacie údaje FMCG.** Podľa odporúčania SK FMCG 1.9 sú doplnkové vlastnosti voliteľné. [Pravidlo BR-54](https://docs.peppol.eu/poacc/billing/3.0/rules/ubl-tc434/BR-54/) vyžaduje názov aj hodnotu každej použitej vlastnosti. Pri rozpoznanom rozšírení aplikácia osobitne upozorní na tri údaje dôležité pri spracovaní tovaru.
+
+| Údaj | Hlavička spoločná pre jednu dodávku | Vlastnosť položky pri zbernom doklade |
+|---|---|---|
+| Dátum dodania | `Delivery/ActualDeliveryDate` (BT-72) | `delivery_date` |
+| GLN miesta dodania | `Delivery/DeliveryLocation/ID` so schémou `0088` (BT-71) | `delivery_party_gln` |
+| Číslo dodacieho listu | `DespatchDocumentReference/ID` (BT-16) | `delivery_note_number` |
+
+Pri jednej dodávke stačí príslušný údaj v hlavičke alebo pri každej položke. Rôzne čísla dodacích listov, dátumy dodania alebo GLN prevádzok v položkách sú znakom zberného dokladu. Rovnako sa posudzuje objednávka označená `Consolidated Invoice`. Vtedy sa kontrolujú všetky tri údaje pri každej položke. Dátum má v XML tvar `YYYY-MM-DD`. Pri GLN sa overí 13 číslic vrátane kontrolnej číslice. Čísla položiek v upozorneniach vyjadrujú poradie v XML od 1.
+
+**GLN a spracovanie INVOIC.** Pri rozšírených faktúrach a dobropisoch sa kontrolujú aj údaje na automatické spracovanie tuzemských tovarových dokladov. Upozornenia sú v samostatnej časti, aby bolo jasné, ktoré požiadavky vyplývajú z tohto spôsobu spracovania.
+
+- GLN odberateľa musí byť uvedený priamo v [BT-46](https://docs.peppol.eu/poacc/billing/3.0/syntax/ubl-invoice/cac-AccountingCustomerParty/cac-Party/cac-PartyIdentification/cbc-ID/) ako `AccountingCustomerParty/Party/PartyIdentification/ID` so schémou `0088`. Pre tento spôsob spracovania je odberateľ aj fakturačným miestom. Elektronická adresa odberateľa (BT-49, napríklad DIČ so schémou `0245`) ani GLN objednávateľa nenahrádzajú BT-46.
+- GLN objednávateľa (centrály) sa kontroluje osobitne vo vlastnosti `ordered_by_gln`. GLN dodávateľa patrí do BT-29 so schémou `0088`. Chýbajúci GLN sám osebe neznamená, že doklad patrí inému odberateľovi.
+- Ak chýba GLN predajne alebo skladu, na dohľadanie miesta dodania stačí platný BT-46 spolu s číslom príslušného dodacieho listu. Pri zbernej faktúre musí byť číslo na príslušnej položke. V detaile kontroly sa zobrazí poznámka. Aplikácia sama nevyhľadáva predajňu v externom systéme. Chybný GLN sa hlási aj vtedy, keď je dodací list k dispozícii.
+- Pri zbernej faktúre sa kontroluje začiatok a koniec fakturačného obdobia. Ak v hlavičke chýbajú, stačia platné dátumy dodania na všetkých položkách. Dátum zdaniteľného plnenia sa kontroluje samostatne.
+- Ďalšie kontroly zahŕňajú identifikačné a adresné údaje partnerov, splatnosť, spôsob úhrady, variabilný symbol, IBAN, BIC, odkazy na pôvodné doklady, EAN tovaru, typ položky, údaje o zľavách a zastúpenie sadzieb v rozpise DPH. Konštantný symbol sa nevyžaduje. Limit 25 000 položiek pre INVOIC je iba upozornením a nemení rozsah náhľadu.
+
+Kontrola prebieha v počítači a nemení obsah XML. Nezahŕňa úplnú validáciu Peppol, kontrolu výpočtov ani podmienky závislé od obchodných dohôd či externých údajov. Upozornenia neblokujú prezeranie ani prácu so súbormi.
+
 ## Vzhľad generovanej faktúry
 
 Generovaný náhľad používa prehľadné sivé bloky: výraznú sumu na úhradu a dátumy, dodávateľa a odberateľa vedľa seba, platobné údaje, jednoduchú tabuľku položiek a rozpis DPH. Pri dobropise je suma označená ako suma dobropisu. Prázdne údaje sa nevypisujú; chýbajúca suma na úhradu je označená ako neuvedená.

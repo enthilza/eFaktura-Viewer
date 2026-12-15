@@ -5,6 +5,8 @@ build/
 dist/
 .cache/
 examples/z_povodneho_projektu/
+/examples/aktual/
+/INHOUSE_*.pdf
 .build/
 test-results/
 .review-temp/

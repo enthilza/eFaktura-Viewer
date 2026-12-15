@@ -23,6 +23,7 @@ internal static class VisualStyle
         Set("Hover", "#454545", "#DEDEDE"); Set("Selected", "#505050", "#D2D2D2"); Set("Popup", "#292929", "#FAFAFA");
         Set("Track", "#686868", "#A0A0A0"); Set("ButtonBackground", "#353535", "#EAEAEA");
         Set("Selection", "#626262", "#C7C7C7"); Set("Accent", "#EEEEEE", "#333333"); Set("AccentText", "#202020", "#FFFFFF");
+        Set("Alert", "#FF8589", "#BE253A"); Set("AlertInk", "#271518", "#FFFFFF");
         Set("ScrollTrack", "#171717", "#E6E6E6"); Set("ScrollThumb", "#777777", "#999999");
         Set("ScrollThumbHover", "#AAAAAA", "#777777"); Set("ScrollThumbPressed", "#DDDDDD", "#555555");
     }

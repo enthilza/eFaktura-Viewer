@@ -62,6 +62,7 @@ internal static class SelfTest
         Reject(() => Invoice.Parse(Encoding.UTF8.GetBytes("<!DOCTYPE x [<!ENTITY y SYSTÉM 'file:///C:/secret'>]><x>&y;</x>")), "DTD a XXE");
         Reject(() => Invoice.Parse(Encoding.Unicode.GetPreamble().Concat(Encoding.Unicode.GetBytes("<?xml version='1.0' encoding='UTF-16'?><!DOCTYPE x [<!ENTITY y 'x'>]><x>&y;</x>")).ToArray()), "UTF16 DTD");
         var original = File.ReadAllText(Path.Combine(examples, "01_zaklad.xml"));
+        InvoiceCheckTests.Run(examples, checks);
         var prefixed = original.Replace("cbc:", "b:").Replace("xmlns:cbc=", "xmlns:b=").Replace("cac:", "a:").Replace("xmlns:cac=", "xmlns:a=");
         Check(Invoice.Parse(Encoding.UTF8.GetBytes(prefixed)).Number == Invoice.Parse(Encoding.UTF8.GetBytes(original)).Number, "Lubovolne namespace prefixy");
         var badProfile = original.Replace(Invoice.Profile, Invoice.Profile + "-invalid");
@@ -134,6 +135,9 @@ internal static class SelfTest
         Check(window.NavigationVisible && brand.Layers.IsVisible && brand.ExtraLayers.IsVisible && brand.TopLayer.Fill != null &&
             brand.Profile.Text == "BIS3 · FMCG" && brand.PreviewSource.Text == "Z XML" && window.HasPdf, "Rozsireny profil ma tri vrstvy, PDF a navigaciu");
         Check(window.CanDragHeader(brand.TopLayer, brand.TopLayer.TranslatePoint(new Point(24, 16), window)), "Okno sa da presunut aj za piktogram profilu");
+        Check(brand.IssuesButton.IsVisible && brand.Report?.Issues.Any(x => x.Delivery) == true &&
+            !window.CanDragHeader(brand.IssuesButton, brand.IssuesButton.TranslatePoint(new Point(12, 12), window)),
+            "Cervene i ukazuje problemy FMCG a nepresuva okno");
         if (canRender)
         {
             // Seriove simulovane tahy nemaju prestavku ako skutocna mys. Pred snimkou
@@ -141,9 +145,11 @@ internal static class SelfTest
             await window.Dispatcher.InvokeAsync(window.UpdateLayout, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             await Task.Delay(250);
             await window.Capture(Path.Combine(output, "viewer-dark.png"), false);
+            InvoiceCheckTests.Dialog(window, output, false);
             Check(PageInkVisible(Path.Combine(output, "viewer-dark.png")), "Po zmene lupy je PDF viditelne aj v tmavej scheme");
             var dialog = AppDialog.Preview(window); dialog.Show(); dialog.UpdateLayout(); SaveWindow(dialog, Path.Combine(output, "dialog-dark.png")); dialog.Close();
             await window.Capture(Path.Combine(output, "viewer-light.png"), true);
+            InvoiceCheckTests.Dialog(window, output, true);
             Check(PageInkVisible(Path.Combine(output, "viewer-light.png")), "Po prepnuti temy je faktúra viditelna aj vo vykreslenom okne");
             dialog = AppDialog.Preview(window); dialog.Show(); dialog.UpdateLayout(); SaveWindow(dialog, Path.Combine(output, "dialog-light.png")); dialog.Close();
         }
@@ -153,10 +159,12 @@ internal static class SelfTest
         Check(darkInk is { Color.R: > 200 } && brand.TopLayer.Fill is SolidColorBrush { Color.R: < 80 } && brand.TopLayer.Fill == brand.ExtraLayers.Stroke,
             "Vypln aj obrys vrstiev sa prepnu spolu so schemou");
         await window.OpenPath(Path.Combine(examples, "03_s_pdf.xml")); Check(brand.PreviewSource.Text == "Z XML" && window.HasPdf, "Predvolený náhľad je generovany aj pri prilohe");
+        var sourceReport = brand.Report;
         Check(brand.Layers.IsVisible && !brand.ExtraLayers.IsVisible && brand.TopLayer.Fill == null && brand.Profile.Text == "BIS3",
             "Po prechode z FMCG na zakladny profil zostane jedna obrysova vrstva");
         await window.TestSelectSource(1); Check(brand.PreviewSource.Text == "Vložené PDF" && window.HasPdf && !brand.ExtraLayers.IsVisible && brand.Profile.Text == "BIS3", "Vlozene PDF meni len zdroj, vrstvy zodpovedaju XML");
         if (canRender) await window.Capture(Path.Combine(output, "profile-embedded.png"), true);
+        Check(sourceReport != null && ReferenceEquals(brand.Report, sourceReport), "Vlozene PDF zachova kontrolu prislusneho XML");
         Check(window.EmbeddedSwitchChecked && !window.AttachmentPickerVisible, "Jedina príloha pouziva prepinac bez zbytocneho zoznamu");
         var multiplePath = Path.Combine(output, "multiple-pdf.xml"); File.WriteAllText(multiplePath, two.ToString());
         await window.OpenPath(multiplePath); await window.TestSelectSource(2); Check(window.EmbeddedSwitchChecked && window.AttachmentPickerVisible && window.HasPdf, "Pri viacerých prilohach sa ukaze vyber konkrétneho PDF");
@@ -172,10 +180,13 @@ internal static class SelfTest
         var unknown = Path.Combine(single, "settings.xml"); File.WriteAllText(unknown, "<settings><server port='443'>Ukazka</server><enabled>true</enabled></settings>");
         await window.OpenPath(unknown); Check(window.EmptyTitle == "Toto nie je eFaktúra." && window.NavigationVisible, "Bezne XML zobrazí oznam a zachova navigaciu"); if (canRender) await window.Capture(Path.Combine(output, "viewer-xml.png"), false);
         Check(brand.AppIcon.IsVisible && !brand.Layers.IsVisible && !brand.Details.IsVisible && brand.ToolTip == null, "Ine XML neprebera profil poslednej faktury");
+        Check(!brand.IssuesButton.IsVisible && brand.Report == null, "Ine XML neprebera upozornenia predoslej faktury");
         Check(!window.ZoomControlForTest.IsEnabled && window.ZoomPercentForTest == "—", "XML strom nema aktivne ovladanie zoomu PDF");
         // Zamerne necakame medzi poziadavkami. Postupne await by neodhalilo oneskoreny
         // vysledok prveho nacitania, ktory by prepisal druhy dokument.
         var first = window.OpenPath(Path.Combine(examples, "02_fmcg.xml")); var second = window.OpenPath(Path.Combine(examples, "04_dobropis.xml")); await Task.WhenAll(first, second);
+        Check(brand.Report != null && !brand.Report.Issues.Any(x => x.Delivery) &&
+            brand.IssuesButton.IsVisible == (brand.Report.Issues.Count != 0), "Pri rychlom listovani sa nezobrazia vysledky predchadzajucej kontroly");
         Check(window.Title.StartsWith("04_dobropis.xml") && window.OpenedNumber == Invoice.Load(Path.Combine(examples, "04_dobropis.xml"), CancellationToken.None).Number && window.HasPdf, "Rychle listovanie zachova poslednu poziadavku a jej PDF");
         await ReviewTests.Run(output, examples, checks);
         await UpdateTransportTests.Run(output, checks);

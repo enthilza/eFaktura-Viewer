@@ -8,10 +8,17 @@ namespace eFakturaViewer;
 internal sealed partial class ProfileHeader : Grid
 {
     internal ProfileHeader() => InitializeComponent();
+    internal InvoiceCheck? Report { get; private set; }
 
     // Profil patri XML dokladu. Vyber PDF prilohy meni iba popis zdroja vedla neho.
-    internal void SetProfile(bool? extended)
+    internal void SetProfile(bool? extended, InvoiceCheck? report = null)
     {
+        Report = report;
+        int count = report?.Issues.Count ?? 0;
+        IssuesButton.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        var hint = count > 0 ? $"Zobraziť upozornenia k XML ({count})" : "";
+        IssuesButton.ToolTip = hint;
+        AutomationProperties.SetName(IssuesButton, hint);
         AppIcon.Visibility = extended == null ? Visibility.Visible : Visibility.Collapsed;
         Layers.Visibility = Details.Visibility = extended == null ? Visibility.Collapsed : Visibility.Visible;
         PreviewSource.Text = "";

@@ -1,7 +1,11 @@
-# eFaktura Viewer 1.3.5
+# eFaktura Viewer 1.3.6
 
-Tlačidlo **Premenuj** teraz doplní variabilný symbol aj do názvov, ktoré vytvorila staršia verzia aplikácie. Po aktualizácii stačí v danom priečinku stlačiť **Premenuj** ešte raz.
+Pri otvorení faktúry alebo dobropisu sa skontrolujú povinné údaje BIS3. Ak niektoré chýbajú, vedľa názvu aplikácie sa zobrazí **červené „i“**.
 
-- Názov dodávateľa, dátumy a pôvodné poradové číslo zostanú zachované. Ak je výsledný názov obsadený, aplikácia použije ďalšie voľné číslo za najvyšším číslom dodávateľa. Žiadny súbor neprepíše.
-- Ak v XML chýba jednoznačný variabilný symbol, v názve sa zobrazí `bez-VS`. Ak sa symbol v XML neskôr doplní, ďalšie premenovanie toto označenie nahradí.
-- Názvy s číselným variabilným symbolom sa nemenia.
+- Kliknutím zobrazíte upozornenia s cestou v XML a číslami dotknutých položiek. Celý zoznam môžete skopírovať.
+- Pri rozšírených dokladoch FMCG sa osobitne kontroluje dátum dodania, GLN prevádzky a číslo dodacieho listu. Pri zberných dokladoch sa kontroluje každá položka.
+- GLN odberateľa (BT-46) sa vyžaduje aj vtedy, keď je uvedené DIČ alebo GLN objednávateľa. Aplikácia rozlišuje chýbajúci a neplatný GLN.
+- Samostatná časť uvádza upozornenia pre spracovanie INVOIC vrátane údajov o partneroch, platbe, položkách a rozpise DPH. Pri zbernej faktúre možno obdobie určiť aj z dátumov dodania na všetkých položkách.
+- Výsledok nájdete aj cez **⋯ → Kontrola údajov…**. Vzťahuje sa na celé XML aj pri rýchlom náhľade alebo zobrazení vloženého PDF.
+
+Kontrola prebieha v počítači a nemení doklady. Ide o kontrolu vybraných údajov, ktorá nenahrádza úplnú validáciu Peppol.

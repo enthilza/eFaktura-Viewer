@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 
@@ -36,7 +37,7 @@ internal sealed class Invoice
     internal string Number => Value(Root, "ID");
     internal string Currency => Value(Root, "DocumentCurrencyCode");
     // Samotna priloha ani lubovolna vlastnost nedokazuju FMCG. Oznacenie viazeme na znamy slovnik doplnkov.
-    internal bool Extended => Root.Descendants(A + "AdditionalItemProperty").Any(x => Properties.Value.ContainsKey(Value(x, "Name")));
+    internal bool Extended { get; }
     internal List<Attachment> Attachments { get; }
     // Vsetky vlozene dokumenty vratane PDF; zo zoznamu ich otvara asociovana aplikacia Windows.
     internal List<EmbeddedFile> Files { get; }
@@ -45,6 +46,25 @@ internal sealed class Invoice
     internal byte[] Source { get; }
     internal string Path { get; }
     internal static string Value(XElement? e, string name) => e?.Element(C + name)?.Value ?? "";
+    // Rezerva na dlhy nazov dodavatela, datumy a koncove cislo. Prilis dlhu referenciu neskracujeme na iny VS.
+    static readonly Regex PaymentSymbol = new(@"\A(?<vs>[0-9]{1,64})\z|(?:\A|/)\s*VS\s*(?:[:=]\s*)?(?<vs>[0-9]{1,64})\s*(?=/|\z)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    internal string? VariableSymbol()
+    {
+        // PaymentID moze byt aj volna referencia alebo kombinacia /VS.../SS.../KS...
+        // Cislice z roznych symbolov nespajame a VS nechavame ako text kvoli uvodnym nulam.
+        string? symbol = null;
+        foreach (var payment in Root.Elements(A + "PaymentMeans").Elements(C + "PaymentID"))
+        {
+            foreach (Match match in PaymentSymbol.Matches(payment.Value.Trim()))
+            {
+                var value = match.Groups["vs"].Value;
+                if (symbol != null && symbol != value) return null;
+                symbol = value;
+            }
+        }
+        return symbol;
+    }
+
     internal static string Date(string s)
     {
         // Datum faktury je kalendarny den, nie okamih na casovej osi. Pasmo nesmie posunut den.
@@ -91,6 +111,10 @@ internal sealed class Invoice
         // Limit je ochrana desktopoveho nahladu, nie obmedzenie BIS. Nadlimitny doklad odmietneme cely,
         // pretoze tiche zobrazenie iba casti poloziek by vyzeralo ako uplna faktura.
         if (IsInvoice && Lines.Take(MaxLines + 1).Count() > MaxLines) throw new InvalidDataException("Faktúra presahuje limit " + MaxLines.ToString("#,0", CultureInfo.InvariantCulture).Replace(',', '\u00a0') + " položiek.");
+        // Zohladnime iba skutocne vlastnosti tovaru. Rozsirenie mimo poloziek nesmie
+        // zapnut kontrolu dodacich udajov na obycajnej fakture.
+        Extended = IsInvoice && Lines.Elements(A + "Item").Elements(A + "AdditionalItemProperty")
+            .Any(x => Properties.Value.ContainsKey(Value(x, "Name").Trim()));
         Attachments = Root.Elements(A + "AdditionalDocumentReference").SelectMany(x => x.Elements(A + "Attachment")).SelectMany(x => x.Elements(C + "EmbeddedDocumentBinaryObject"))
             .Where(x => string.Equals((string?)x.Attribute("mimeCode"), "application/pdf", StringComparison.OrdinalIgnoreCase))
             .Select((x, i) => new Attachment((string?)x.Attribute("filename") ?? $"Príloha {i + 1}.pdf", x)).ToList();

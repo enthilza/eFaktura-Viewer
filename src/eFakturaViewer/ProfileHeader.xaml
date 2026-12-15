@@ -20,7 +20,35 @@
         </Canvas>
     </Viewbox>
     <StackPanel Grid.Column="1" Margin="11,0,0,0" VerticalAlignment="Center">
-        <TextBlock Text="eFaktúra" FontSize="18"/>
+        <StackPanel Orientation="Horizontal">
+            <TextBlock Text="eFaktúra" FontSize="18" VerticalAlignment="Center"/>
+            <Button x:Name="IssuesButton" Visibility="Collapsed" Margin="6,0,0,0"
+                    Width="26" Height="26" MinHeight="0" MinWidth="0" Padding="0"
+                    Cursor="Hand" ToolTipService.InitialShowDelay="150">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Grid Background="Transparent">
+                            <Ellipse x:Name="Disc" Fill="{DynamicResource Alert}" Margin="3"/>
+                            <Path Data="M13,12.5 V17" Stroke="{DynamicResource AlertInk}" StrokeThickness="2.2"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                            <Ellipse Width="2.7" Height="2.7" Fill="{DynamicResource AlertInk}"
+                                     VerticalAlignment="Top" Margin="0,7,0,0"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Disc" Property="Margin" Value="1"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Disc" Property="Stroke" Value="{DynamicResource Text}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Disc" Property="Margin" Value="4"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Button.Template>
+            </Button>
+        </StackPanel>
         <Viewbox x:Name="Details" HorizontalAlignment="Left" StretchDirection="DownOnly" Visibility="Collapsed">
             <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
                 <TextBlock x:Name="Profile" FontSize="12" FontWeight="SemiBold"/>

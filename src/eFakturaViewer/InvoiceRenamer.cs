@@ -22,8 +22,6 @@ internal static class InvoiceRenamer
     sealed record Candidate(string Path, string Supplier, string Prefix, string? PreferredName, string Fingerprint, DateTime Modified);
     // Starsie nazvy nemaju cast s VS. Oba tvary rezervuju posledne cislo v tom istom rade dodavatela.
     static readonly Regex Named = new(@"^(?<supplier>.+)_(?<issue>\d{4}-\d{2}-\d{2})_(?<tax>\d{4}-\d{2}-\d{2}|bez-datumu-ZP)_(?:(?<vs>[0-9]+|bez-VS)_)?(?<number>[1-9][0-9]*)\.xml$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-    // Rezerva na dlhy nazov dodavatela, datumy a koncove cislo. Prilis dlhu referenciu neskracujeme na iny VS.
-    static readonly Regex PaymentSymbol = new(@"\A(?<vs>[0-9]{1,64})\z|(?:\A|/)\s*VS\s*(?:[:=]\s*)?(?<vs>[0-9]{1,64})\s*(?=/|\z)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     internal static string Supplier(Invoice invoice)
     {
@@ -54,28 +52,12 @@ internal static class InvoiceRenamer
             throw new IOException("V XML chýba alebo nie je platný " + description + ".");
         return parsed.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
-    static string VariableSymbol(Invoice invoice)
-    {
-        // PaymentID moze byt aj volna referencia alebo kombinacia /VS.../SS.../KS...
-        // Cislice z roznych symbolov nespajame a VS nechavame ako text kvoli uvodnym nulam.
-        string? symbol = null;
-        foreach (var payment in invoice.Root.Elements(Invoice.A + "PaymentMeans").Elements(Invoice.C + "PaymentID"))
-        {
-            foreach (Match match in PaymentSymbol.Matches(payment.Value.Trim()))
-            {
-                var value = match.Groups["vs"].Value;
-                if (symbol != null && symbol != value) return MissingSymbol;
-                symbol = value;
-            }
-        }
-        return symbol ?? MissingSymbol;
-    }
     internal static string Prefix(Invoice invoice, string supplier)
     {
         var tax = Invoice.Value(invoice.Root, "TaxPointDate");
         return supplier + "_" + DatePart(Invoice.Value(invoice.Root, "IssueDate"), "dátum vystavenia") + "_" +
             (string.IsNullOrWhiteSpace(tax) ? MissingTaxDate : DatePart(tax, "dátum zdaniteľného plnenia")) + "_" +
-            VariableSymbol(invoice) + "_";
+            (invoice.VariableSymbol() ?? MissingSymbol) + "_";
     }
     static Match? Existing(string path)
     {
@@ -121,7 +103,7 @@ internal static class InvoiceRenamer
                     // dodavatel obsahuje podciarkovniky. Hotovy ciselny VS nemenime.
                     var vs = named.Groups["vs"];
                     if (vs.Success && !vs.Value.Equals(MissingSymbol, StringComparison.OrdinalIgnoreCase)) { report.AlreadyNamed++; continue; }
-                    var symbol = VariableSymbol(invoice);
+                    var symbol = invoice.VariableSymbol() ?? MissingSymbol;
                     if (vs.Success && symbol == MissingSymbol) { report.AlreadyNamed++; continue; }
                     var numberIndex = named.Groups["number"].Index;
                     prefix = named.Value[..(vs.Success ? vs.Index : numberIndex)] + symbol + "_";
