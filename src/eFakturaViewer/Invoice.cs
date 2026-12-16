@@ -106,8 +106,11 @@ internal sealed class Invoice
         if (doc.Root == null) throw new InvalidDataException("XML nemá koreňový prvok.");
         // Za zakladnym profilom pripustame iba oddelovac #. Podobny zaciatok identifikatora
         // nestaci na rozpoznanie BIS; ani uspesne rozpoznanie vsak nie je validacia celeho dokladu.
+        // Niektori dodavatelia formatuju XML tak, ze za identifikatorom zostane novy riadok a tabulator.
+        // Okrajove biele znaky XML preto ignorujeme iba pri porovnani; hodnota v doklade sa nemeni.
+        var customization = Value(Root, "CustomizationID").Trim(' ', '\t', '\r', '\n');
         IsInvoice = (Root.Name == XName.Get("Invoice", "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2") || Root.Name == XName.Get("CreditNote", "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2")) &&
-            (Value(Root, "CustomizationID") == Profile || Value(Root, "CustomizationID").StartsWith(Profile + "#", StringComparison.Ordinal));
+            (customization == Profile || customization.StartsWith(Profile + "#", StringComparison.Ordinal));
         // Limit je ochrana desktopoveho nahladu, nie obmedzenie BIS. Nadlimitny doklad odmietneme cely,
         // pretoze tiche zobrazenie iba casti poloziek by vyzeralo ako uplna faktura.
         if (IsInvoice && Lines.Take(MaxLines + 1).Count() > MaxLines) throw new InvalidDataException("Faktúra presahuje limit " + MaxLines.ToString("#,0", CultureInfo.InvariantCulture).Replace(',', '\u00a0') + " položiek.");

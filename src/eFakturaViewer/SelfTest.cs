@@ -67,6 +67,11 @@ internal static class SelfTest
         Check(Invoice.Parse(Encoding.UTF8.GetBytes(prefixed)).Number == Invoice.Parse(Encoding.UTF8.GetBytes(original)).Number, "Lubovolne namespace prefixy");
         var badProfile = original.Replace(Invoice.Profile, Invoice.Profile + "-invalid");
         Check(!Invoice.Parse(Encoding.UTF8.GetBytes(badProfile)).IsInvoice, "Podobny profil sa neprijme");
+        Invoice WithProfile(string xml, string value) => Invoice.Parse(Encoding.UTF8.GetBytes(xml.Replace(Invoice.Profile, value)));
+        var padded = WithProfile(original, "\r\n\t " + Invoice.Profile + "\n\t");
+        Check(padded.IsInvoice && Invoice.Value(padded.Root, "CustomizationID").EndsWith("\n\t"), "Biele znaky okolo identifikatora nebrania rozpoznaniu a v XML zostanu");
+        Check(WithProfile(original, Invoice.Profile + "#urn:test\n\t").IsInvoice, "Biele znaky nebrania rozpoznaniu rozsireneho identifikatora");
+        Check(!WithProfile(original, Invoice.Profile + "-invalid\n\t").IsInvoice && !WithProfile(original, Invoice.Profile.Replace("billing:", "billing:\n\t")).IsInvoice, "Iny profil ani biele znaky uprostred identifikatora sa neprijmu");
         var extension = new XElement(Invoice.A + "AdditionalItemProperty", new XElement(Invoice.C + "Name", "vlastny_udaj"), new XElement(Invoice.C + "Value", "000123"));
         Check(Invoice.Property(extension).Contains("000123"), "Neznama vlastnost a uvodne nuly");
         var many = Invoice.Parse(Encoding.UTF8.GetBytes(original)).Xml;

@@ -1,9 +1,7 @@
-# eFaktura Viewer 1.3.7
+# eFaktura Viewer 1.3.8
 
-V okne **Kontrola údajov** pri rozšírených faktúrach a dobropisoch nájdete pod príslušným upozornením výrez zo štruktúry správy INVOIC. Označenie riadka a vysvetlenie ukážu, kedy je údaj povinný.
+Oprava rozpoznania faktúr, ktoré aplikácia nesprávne označila hlásením „Toto nie je eFaktúra.“
 
-- Pri chýbajúcom čísle dodacieho listu sa pri jednotkovej fakturácii zobrazí HDR 18 a pri sumárnej fakturácii LIN 25.
-- Výrez otvoríte kliknutím na obrázok alebo tlačidlom **Zväčšiť**. Zväčšený náhľad umožňuje skopírovať pôvodný riadok ako obrázok.
-- Pri kopírovaní zoznamu upozornení sa do textu pridajú aj odkazy na príslušné riadky a vysvetlenia.
-
-Výrezy sú súčasťou aplikácie a fungujú aj bez internetu. Kontrola základného BIS3 zostáva bez zmeny.
+- Faktúra sa rozpozná aj vtedy, keď je v XML pred identifikátorom špecifikácie alebo za ním medzera, tabulátor či nový riadok.
+- Takéto faktúry už spracujú aj tlačidlá **Premenuj** a **Presunúť faktúry**, ktoré ich doteraz vynechávali.
+- Obsah XML sa nemení. Doklady s iným identifikátorom sa naďalej zobrazia iba ako strom XML.
