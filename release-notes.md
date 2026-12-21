@@ -1,7 +1,13 @@
-# eFaktura Viewer 1.3.8
+# eFaktura Viewer 1.4.0
 
-Oprava rozpoznania faktúr, ktoré aplikácia nesprávne označila hlásením „Toto nie je eFaktúra.“
+## Kontrola rozšíreného formátu podľa mapovania EDITEL
 
-- Faktúra sa rozpozná aj vtedy, keď je v XML pred identifikátorom špecifikácie alebo za ním medzera, tabulátor či nový riadok.
-- Takéto faktúry už spracujú aj tlačidlá **Premenuj** a **Presunúť faktúry**, ktoré ich doteraz vynechávali.
-- Obsah XML sa nemení. Doklady s iným identifikátorom sa naďalej zobrazia iba ako strom XML.
+Aplikácia teraz páruje doplnkové údaje faktúr a dobropisov vo formáte **Peppol BIS Billing 3.0 SK FMCG** s poľami mapovania INVOIC, ktoré [EDITEL zverejňuje na stránke technickej podpory](https://www.editelgroup.com/sk/infocentrum/technicka-podpora/#c19301). Kontroluje povinnosť podporovaných polí, číselné hodnoty a dátumy. Pri upozornení vidíte, ktorých položiek sa týka.
+
+- V ponuke **⋯ → Aktualizovať mapovanie EDITEL…** môžete načítať najnovší zošit priamo z webu alebo vybrať vlastný súbor XLSX.
+- Pred potvrdením si môžete pozrieť rozdiely oproti aktívnej verzii. Po kliknutí na **Použiť mapovanie** sa otvorená faktúra znova skontroluje.
+- Každý používateľ si mapovanie aktualizuje samostatne. Použitú verziu vidí v detaile kontroly rozšíreného dokladu. K predošlému mapovaniu sa dá vrátiť aj bez pripojenia na internet.
+
+Zabudované mapovanie 1.9 obsahuje 38 vlastností. Zošit EDITEL 1.11 rozširuje zoznam na 42. Na aktualizáciu mapovania nepotrebujete Microsoft Excel ani nové vydanie aplikácie.
+
+**Faktúry zostávajú vo vašom počítači.** Zo stránky EDITELu sa sťahuje iba mapovanie. Osobitné kontroly BIS3 a INVOIC zostávajú zachované. Výsledok nenahrádza úplné overenie súladu s pravidlami Peppol.

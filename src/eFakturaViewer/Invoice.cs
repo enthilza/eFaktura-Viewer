@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.IO;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
@@ -38,6 +37,8 @@ internal sealed class Invoice
     internal string Currency => Value(Root, "DocumentCurrencyCode");
     // Samotna priloha ani lubovolna vlastnost nedokazuju FMCG. Oznacenie viazeme na znamy slovnik doplnkov.
     internal bool Extended { get; }
+    // Kontrola aj PDF musia pouzit rovnaku verziu aj pri aktualizacii pocas nacitavania.
+    internal EditelMap Mapping { get; } = EditelStore.Current.Active;
     internal List<Attachment> Attachments { get; }
     // Vsetky vlozene dokumenty vratane PDF; zo zoznamu ich otvara asociovana aplikacia Windows.
     internal List<EmbeddedFile> Files { get; }
@@ -100,6 +101,7 @@ internal sealed class Invoice
         using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = MaxBytes, IgnoreComments = false });
         return new Invoice(XDocument.Load(reader, LoadOptions.PreserveWhitespace), bytes, path);
     }
+    internal Invoice Remap() => new(Xml, Source, Path);
     Invoice(XDocument doc, byte[] bytes, string path)
     {
         Xml = doc; Source = bytes; Path = path;
@@ -117,23 +119,17 @@ internal sealed class Invoice
         // Zohladnime iba skutocne vlastnosti tovaru. Rozsirenie mimo poloziek nesmie
         // zapnut kontrolu dodacich udajov na obycajnej fakture.
         Extended = IsInvoice && Lines.Elements(A + "Item").Elements(A + "AdditionalItemProperty")
-            .Any(x => Properties.Value.ContainsKey(Value(x, "Name").Trim()));
+            .Any(x => Mapping.Lookup.ContainsKey(Value(x, "Name").Trim()));
         Attachments = Root.Elements(A + "AdditionalDocumentReference").SelectMany(x => x.Elements(A + "Attachment")).SelectMany(x => x.Elements(C + "EmbeddedDocumentBinaryObject"))
             .Where(x => string.Equals((string?)x.Attribute("mimeCode"), "application/pdf", StringComparison.OrdinalIgnoreCase))
             .Select((x, i) => new Attachment((string?)x.Attribute("filename") ?? $"Príloha {i + 1}.pdf", x)).ToList();
         Files = Root.Elements(A + "AdditionalDocumentReference").SelectMany(x => x.Elements(A + "Attachment")).SelectMany(x => x.Elements(C + "EmbeddedDocumentBinaryObject"))
             .Select((x, i) => new EmbeddedFile(EmbeddedFiles.SafeName((string?)x.Attribute("filename"), (string?)x.Attribute("mimeCode"), i + 1), (string?)x.Attribute("mimeCode") ?? "", x)).ToList();
     }
-    static readonly Lazy<Dictionary<string, (string Label, bool Date)>> Properties = new(() =>
-    {
-        using var s = typeof(Invoice).Assembly.GetManifestResourceStream("eFakturaViewer.Assets.fmcg-properties.json")!;
-        using var json = JsonDocument.Parse(s);
-        return json.RootElement.EnumerateArray().ToDictionary(x => x.GetProperty("name").GetString()!, x => (x.GetProperty("label").GetString()!, x.GetProperty("type").GetString() == "date"));
-    });
     internal static string Property(XElement e)
     {
         var name = Value(e, "Name"); var value = Value(e, "Value");
         // Nezname doplnky zachovame aj bez prekladu. Text nemenime na cislo, aby sa nestratili uvodne nuly.
-        return Properties.Value.TryGetValue(name, out var p) ? $"{p.Label}: {(p.Date ? Date(value) : value)}" : $"{name}: {value}";
+        return EditelStore.Current.Active.Lookup.TryGetValue(name.Trim(), out var p) ? $"{p.Label}: {(p.Type == "date" ? Date(value) : value)}" : $"{name}: {value}";
     }
 }

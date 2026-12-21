@@ -25,6 +25,12 @@ internal sealed partial class ViewerWindow
         };
         var body = new StackPanel();
         var summary = new StringBuilder().AppendLine(heading);
+        if (document.Extended)
+        {
+            string mapping = $"Mapovanie EDITEL SK FMCG {document.Mapping.Version}   ·   {document.Mapping.Date:dd.MM.yyyy}";
+            body.Children.Add(Text(mapping, "Muted", 12));
+            summary.AppendLine(mapping);
+        }
         TextBlock Text(string text, string brush = "Text", double size = 13, bool bold = false)
         {
             var label = new TextBlock { Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap,
@@ -69,6 +75,7 @@ internal sealed partial class ViewerWindow
         }
 
         Section(CheckArea.Bis, "Povinné údaje BIS3", "Nasledujúce údaje v XML chýbajú alebo sú prázdne.");
+        Section(CheckArea.Editel, "Mapovanie polí EDITEL", "Kontrola povinnosti a formátu údajov podľa aktívneho mapovania SK FMCG.");
         Section(CheckArea.Delivery, "Dodacie údaje FMCG", report.Consolidated
             ? "Zberný doklad vyžaduje údaje pri každej položke. Samotná hlavička nestačí."
             : "Údaj môže byť spoločný v hlavičke alebo uvedený pri jednotlivých položkách.");

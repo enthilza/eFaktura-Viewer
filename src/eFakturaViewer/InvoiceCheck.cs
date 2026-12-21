@@ -26,7 +26,7 @@ internal sealed class RowRanges
     public override string ToString() => Count == 0 ? "" : finished.ToString() + Last();
 }
 
-internal enum CheckArea { Bis, Delivery, Invoic }
+internal enum CheckArea { Bis, Delivery, Invoic, Editel }
 internal sealed record Finding(string Title, string Path, RowRanges Rows, CheckArea Area = CheckArea.Bis,
     InvoicRow? Reference = null)
 {
@@ -52,6 +52,7 @@ internal sealed class InvoiceCheck
         var fields = invoice.Credit ? BisFields.CreditLine : BisFields.InvoiceLine;
         var delivery = invoice.Extended ? new DeliveryCheck(invoice) : null;
         var invoic = invoice.Extended ? new InvoicCheck(invoice) : null;
+        var editel = invoice.Extended ? new EditelCheck(invoice) : null;
         foreach (var line in invoice.Lines)
         {
             token.ThrowIfCancellationRequested();
@@ -60,6 +61,7 @@ internal sealed class InvoiceCheck
             result.PeriodAndAdjustments(line, row);
             delivery?.ReadLine(line, row, token);
             invoic?.ReadLine(line, row, token);
+            editel?.ReadLine(line, row, token);
         }
         if (result.LinesChecked == 0)
             result.Add("Chýbajú položky dokladu", invoice.Credit ? "cac:CreditNoteLine" : "cac:InvoiceLine");
@@ -70,7 +72,7 @@ internal sealed class InvoiceCheck
             foreach (var (key, finding) in result.issues)
                 if (InvoicReference.ForBis(finding.Path, result.Consolidated) is { } source)
                     result.issues[key] = finding with { Reference = source };
-            foreach (var issue in delivery.Findings(invoic.HasBuyerGln).Concat(invoic.Finish(delivery, result.LinesChecked)))
+            foreach (var issue in delivery.Findings(invoic.HasBuyerGln).Concat(invoic.Finish(delivery, result.LinesChecked)).Concat(editel!.Issues))
                 result.issues.Add((issue.Title, issue.Path), issue);
             result.ByDespatch = delivery.ByDespatch;
         }

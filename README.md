@@ -28,6 +28,18 @@ eFakturaViewer.exe "C:\Faktury\faktura.xml"
 - Pri inom XML sa zobrazí **„Toto nie je eFaktúra.“** a rozbaľovací strom prvkov a atribútov. Šípky v aktívnom strome ovládajú strom; na ďalší súbor použite spodné tlačidlá alebo kontextovú ponuku.
 - Pri poškodenom XML, DTD, neplatnej prílohe alebo nedostupnom súbore sa zobrazí chyba; ostatné súbory možno ďalej prezerať.
 
+## Kontrola rozšíreného formátu podľa mapovania EDITEL
+
+Od verzie **1.4.0** dokáže eFaktura Viewer priradiť doplnkové údaje z faktúr a dobropisov k poliam v mapovaní **INVOIC ↔ Peppol BIS Billing 3.0 SK FMCG**, ktoré [EDITEL zverejňuje na stránke technickej podpory](https://www.editelgroup.com/sk/infocentrum/technicka-podpora/#c19301). Kontrola prebieha v počítači používateľa. Faktúry sa EDITELu neposielajú.
+
+1. Otvorte **⋯ → Aktualizovať mapovanie EDITEL…**. Aplikácia vyhľadá najnovší zošit na stránke EDITELu. Vlastný súbor XLSX môžete vybrať cez **Načítať zo súboru…**. Microsoft Excel nemusí byť nainštalovaný.
+2. Porovnajte verzie a otvorte **Podrobnosti**. Zobrazia sa nové a odstránené vlastnosti, zmeny popisov, dátových typov a povinnosti polí. Aplikácia rozpozná aj zmenu podporovaných polí pri rovnakom čísle verzie.
+3. Kliknite na **Použiť mapovanie**. Otvorený doklad sa znova skontroluje. Použitú verziu nájdete v **⋯ → Kontrola údajov…** pri rozšírenom doklade.
+
+Každý používateľ Windows si spravuje mapovanie samostatne. Zabudovaná verzia 1.9 pozná 38 vlastností, verzia 1.11 ich pozná 42. Aktívna a predchádzajúca verzia sa ukladajú do `%LOCALAPPDATA%\eFakturaViewer\editel.json`. Na návrat vyberte **Obnoviť predošlé** a potvrďte ho. Pri výpadku siete alebo nekompatibilnom XLSX zostane pôvodné mapovanie v platnosti. Aktualizácia mapovania je nezávislá od aktualizácie aplikácie.
+
+**Rozsah kontroly.** Aplikácia spája názov a hodnotu vlastnosti položky (BT-160 a BT-161) s definíciou v zošite. Pri rozpoznanom FMCG overuje povinnosť vlastností, číselné hodnoty a dátumy. Sleduje aj povinnosť podporovaných údajov v hlavičke (BT-16, BT-29, BT-46, BT-71 a BT-72). Osobitné pravidlá BIS3 a INVOIC zostávajú v platnosti. Napríklad GLN odberateľa môže byť v mapovaní voliteľný a pre spracovanie INVOIC povinný. Kontrola nepokrýva všetky pravidlá Peppol ani všetky obchodné dohody.
+
 ## Kontrola údajov
 
 Po otvorení faktúry alebo dobropisu sa skontroluje celé XML vrátane položiek za poslednou stranou rýchleho náhľadu. **Červené „i“ pri názve aplikácie** otvorí zoznam upozornení. Stav kontroly je dostupný aj cez **⋯ → Kontrola údajov…**. Pri prepnutí na vložené PDF sa výsledok naďalej vzťahuje na XML.
@@ -156,9 +168,9 @@ Súkromný podpisovací kľúč je **v priečinku projektu** v `.secrets/signing
 
 ## Rozsah a ochrana dokumentov
 
-Podporované sú Invoice a CreditNote, položky, základné množstvo ceny, DPH, zľavy/prirážky a platby. Profil FMCG sa rozpoznáva podľa 38 známych vlastností. Položky tvoria jednu súvislú tabuľku základných údajov; technické doplnky a údaje FMCG sa pod položkami nevypisujú. Všetky údaje vrátane neznámych vlastností zostávajú v strome XML. PDF nie je potvrdením platnosti BIS ani zhody s vloženou prílohou.
+Podporované sú Invoice a CreditNote, položky, základné množstvo ceny, DPH, zľavy/prirážky a platby. Profil FMCG sa rozpoznáva podľa vlastností položiek v aktívnom mapovaní. Položky tvoria jednu súvislú tabuľku základných údajov. Technické doplnky a údaje FMCG sa pod položkami nevypisujú. Všetky údaje vrátane neznámych vlastností zostávajú v strome XML. PDF nepotvrdzuje platnosť BIS ani zhodu s vloženou prílohou.
 
-Pri prezeraní sa vstupné súbory iba čítajú. Premenovanie sa vykoná iba po stlačení **Premenuj**; presun rozpoznaných XML iba po stlačení **Presunúť faktúry** do používateľom nastavených priečinkov; obsah sa nemení. Nie je tu evidencia, import do databázy ani úhrady. PDF sa vytvára v pamäti. Dokumenty sa neodosielajú na žiadnu externú službu; cieľ presunu môže byť aj používateľom zvolený sieťový priečinok. Internet sa používa na aktualizácie z GitHubu. Parser XML zakazuje DTD a externé entity; externé prílohy sa automaticky nesťahujú.
+Pri prezeraní sa vstupné súbory iba čítajú. Premenovanie sa vykoná iba po stlačení **Premenuj**. Presun rozpoznaných XML sa vykoná iba po stlačení **Presunúť faktúry** do používateľom nastavených priečinkov. Obsah sa nemení. Nie je tu evidencia, import do databázy ani úhrady. PDF sa vytvára v pamäti. Dokumenty sa neodosielajú na žiadnu externú službu. Cieľ presunu môže byť aj používateľom zvolený sieťový priečinok. Internet sa používa na aktualizácie aplikácie z GitHubu a na vyžiadanie mapovania zo stránky EDITELu. Parser XML zakazuje DTD a externé entity. Externé prílohy sa automaticky nesťahujú.
 
 Faktúra s viac než 500 položkami sa otvorí rýchlym náhľadom prvých 5 strán. Celá faktúra sa pripraví až pri posune za piatu stranu; dovtedy je na ďalšej strane koliesko **Načítavam celú faktúru…** a počítadlo strán ukazuje „5+“. Uloženie PDF a tlač vždy počkajú na celý dokument. V rýchlom náhľade päta strany neuvádza celkový počet strán.
 

@@ -56,6 +56,7 @@ internal sealed partial class ViewerWindow : Window
     bool updating, renderPending;
     Task? renderTask;
     CancellationTokenSource? automaticCheck;
+    CancellationTokenSource? remapping;
     readonly DispatcherTimer automaticOfferTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     ContextMenu? activeMenu;
     readonly DispatcherTimer placementTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
@@ -164,7 +165,7 @@ internal sealed partial class ViewerWindow : Window
         };
         MouseRightButtonUp += (_, e) => { if (e.OriginalSource is not TextBox) { var menu = Menu(); menu.IsOpen = true; e.Handled = true; } };
         AllowDrop = true; Drop += async (_, e) => { if (e.Data.GetData(DataFormats.FileDrop) is string[] paths && paths.Length > 0) await OpenPath(paths[0]); };
-        Closed += (_, _) => { closed = true; request.Cancel(); automaticCheck?.Cancel(); automaticOfferTimer.Stop(); ClearPdf(); };
+        Closed += (_, _) => { closed = true; request.Cancel(); remapping?.Cancel(); automaticCheck?.Cancel(); automaticOfferTimer.Stop(); ClearPdf(); };
         automaticOfferTimer.Tick += (_, _) =>
         {
             if (closed || update == null) { automaticOfferTimer.Stop(); return; }
@@ -212,6 +213,7 @@ internal sealed partial class ViewerWindow : Window
     internal async Task OpenPath(string path)
     {
         if (movingInvoices) return;
+        remapping?.Cancel();
         // Zrusenie je kooperativne a nie kazda operacia ho podporuje. Sequence preto navyse
         // brani starsiemu vysledku, aby po await prepisal novsi dokument v tom istom okne.
         var id = ++sequence; request.Cancel(); request.Dispose(); request = new(); var token = request.Token;
@@ -495,7 +497,8 @@ internal sealed partial class ViewerWindow : Window
         Item("Prispôsobiť šírke", () => Fit(FitMode.Width));
         Item(preferences.Light ? "Tmavý režim" : "Svetlý režim", ToggleTheme);
         m.Items.Add(new Separator());
-        Item(update == null ? "Aktualizovať" : "Nainštalovať " + update.Version, () => _ = CheckUpdates(true));
+        Item(update == null ? "Aktualizovať aplikáciu" : "Nainštalovať " + update.Version, () => _ = CheckUpdates(true));
+        Item("Aktualizovať mapovanie EDITEL…", () => _ = ManageEditel(), !movingInvoices);
         Item((preferences.CheckUpdates ? "✓ " : "") + "Kontrolovať aktualizácie pri štarte", () => { preferences.CheckUpdates = !preferences.CheckUpdates; if (!preferences.CheckUpdates) { automaticCheck?.Cancel(); automaticOfferTimer.Stop(); } SaveSettings(); });
         Item("Otvárať XML v tejto aplikácii…", Associations);
         Item("O aplikácii", () => AppDialog.Info(this, "eFaktúra Viewer", "Verzia " + typeof(App).Assembly.GetName().Version!.ToString(3) + "\nLokálny prezerač a triedenie BIS3 a FMCG.\nObsah XML sa nemení. Presun sa vykoná iba na váš pokyn. Náhľad nepotvrdzuje súlad s BIS.\n\nPDFsharp / MigraDoc 6.2.0 (MIT)\nPDF zobrazuje Windows.\nZdrojový kód: github.com/enthilza/eFaktura-Viewer"));
