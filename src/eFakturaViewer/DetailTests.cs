@@ -30,14 +30,21 @@ internal static class DetailTests
             new XElement(C + "MultiplierFactorNumeric", "7.5"), new XElement(C + "Amount", new XAttribute("currencyID", "EUR"), "1.5")));
         line.Element(A + "Price")!.Add(new XElement(A + "AllowanceCharge", new XElement(C + "ChargeIndicator", "false"), new XElement(C + "Amount", new XAttribute("currencyID", "EUR"), "5.00"), new XElement(C + "BaseAmount", new XAttribute("currencyID", "EUR"), "125.00")));
         line.Element(C + "ID")!.AddAfterSelf(new XElement(C + "Note", "Poznámka k položke"));
+        foreach (var key in new[] { "ordered_by_gln", "store_number_gln", "ultimate_customer_gln", "delivery_party_gln", "buyer_order_number" })
+            item.Add(new XElement(A + "AdditionalItemProperty", new XElement(C + "Name", key),
+                new XElement(C + "Value", "0000000000123")));
         var full = Invoice.Parse(Encoding.UTF8.GetBytes(doc.ToString(SaveOptions.DisableFormatting)));
         fields = InvoicePdf.DetailFields(full, full.Lines.First());
         Check(fields[0] == ("Číslo tovaru odb.", "000123") && fields[1] == ("Krajina pôvodu", "SK") && fields.Contains(("Zľava", "1,50 (7,5 %) · Akcia")) && fields.Contains(("Zľava z ceny", "5,00")) &&
             fields.Contains(("Popis", "Podrobný popis tovaru")) && fields.Contains(("Poznámka", "Poznámka k položke")), "Podrobne udaje obsahuju cisla tovaru, zlavy, popis a poznamku bez prepoctu");
         Check(!fields.Any(x => x.Label == "prazdny_udaj") && fields.Single(x => x.Label == "dlhy_udaj").Value.Length == 401, "Prazdne polia sa vynechaju a mimoriadne dlhy udaj sa skrati");
         var rows = InvoicePdf.DetailRows(full, full.Lines.First());
-        Check(rows.All(r => r.Count is >= 1 and <= 3) && rows.Any(r => r.Count == 1 && r[0].Label == "dlhy_udaj") && rows.Sum(r => r.Count) == fields.Count &&
-            InvoicePdf.DetailTableRows(full, default) == 1 + rows.Count, "Udaje sa rozlozia najviac po troch na riadok a dlhy udaj ma vlastny riadok");
+        Check(rows.All(r => r.Count is >= 1 and <= 4) && rows.Any(r => r.Count == 1 && r[0].Label == "dlhy_udaj") && rows.Sum(r => r.Count) == fields.Count &&
+            InvoicePdf.DetailTableRows(full, default) == 2 + rows.Count, "Udaje sa rozlozia najviac po štyroch na riadok a dlhy udaj ma vlastny riadok");
+        Check(rows[0].Select(f => f.Label).SequenceEqual(["Typ položky", "Číslo tovaru odb.", "Miesto dodania", "Objednávateľ"]) &&
+            rows[1].Any(f => f.Column == 2 && f.Label == "Koncový zákazník") &&
+            rows[2].Single().Label == "Predajné miesto" && rows[3].Single().Value == "0000000000123" &&
+            rows[4].Single().Label == "Číslo dodacieho listu", "Pevné stĺpce a samostatný blok dokladov");
         var before = full.Root.ToString();
         var detailPdf = await Task.Run(() => InvoicePdf.Create(full, CancellationToken.None, false, true));
         File.WriteAllBytes(Path.Combine(output, "podrobny-nahlad.pdf"), detailPdf);

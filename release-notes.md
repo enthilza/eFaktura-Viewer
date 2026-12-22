@@ -1,20 +1,11 @@
-# eFaktura Viewer 1.5.0
+# eFaktura Viewer 1.5.1
 
-## Podrobnejšie zobrazenie položiek
+## Prehľadnejšie položky faktúry
 
-V hornej lište pribudlo tlačidlo **Podrobnejšie zobrazenie**. Prepne náhľad z XML na podrobné položky:
+V režime **Podrobnejšie zobrazenie** sa tabuľka začína stĺpcom GTIN. Stĺpec „R.“ sme odstránili.
 
-- v riadku položky pribudne **poradové číslo, GTIN, číslo tovaru dodávateľa a cena pred zľavou**,
-- pod položkou sa vypíšu všetky ďalšie údaje, ktoré v XML naozaj má: číslo tovaru odberateľa, krajina pôvodu, vlastnosti FMCG (napríklad miesto dodania, objednávateľ, číslo objednávky a dodacieho listu), zľavy, popis a poznámky.
+- Pod každou položkou sú údaje o tovare, dodaní a objednávateľovi rozdelené do štyroch skupín.
+- Miesto dodania, koncový zákazník a predajné miesto sú zarovnané pod sebou.
+- Číslo objednávky zákazníka a číslo dodacieho listu nájdete v samostatnom rámčeku. Úvodné nuly zostávajú zachované.
 
-Vlastnosti FMCG majú slovenské popisy podľa aktívneho mapovania EDITEL; neznáma vlastnosť sa zobrazí pod pôvodným názvom. Prázdne polia sa nevypisujú a hodnoty sa neprepočítavajú.
-
-Predvolený zostáva jednoduchý náhľad. Voľba platí pri listovaní medzi faktúrami, po reštarte sa začína znova jednoduchým náhľadom. Uloží a vytlačí sa to zobrazenie, ktoré je práve zapnuté; podrobný náhľad je označený v päte strany. Vložené PDF sa nemení.
-
-Mimoriadne rozsiahlu faktúru (viac než 100 000 riadkov tabuľky vrátane doplnkových údajov alebo viac než 10 000 strán) podrobne zobraziť nemožno. Aplikácia to oznámi a ponechá jednoduchý náhľad.
-
-## Tlačidlo Štruktúra XML
-
-Strom prvkov a atribútov súboru bol doteraz dostupný iba cez ponuku. Nové tlačidlo **Štruktúra XML** ho zobrazí jedným kliknutím a druhým kliknutím vráti náhľad faktúry.
-
-Rozsah kontroly rozšíreného formátu **Peppol BIS Billing 3.0 SK FMCG** podľa mapovania, ktoré [EDITEL zverejňuje na stránke technickej podpory](https://www.editelgroup.com/sk/infocentrum/technicka-podpora/#c19301), sa nemení. Faktúry zostávajú vo vašom počítači a výsledok nenahrádza úplné overenie súladu s pravidlami Peppol.
+Nové rozloženie sa používa aj pri tlači a ukladaní podrobného náhľadu do PDF. Jednoduchý náhľad a vložené PDF zostávajú bez zmeny.

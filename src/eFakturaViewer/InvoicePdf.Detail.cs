@@ -1,4 +1,4 @@
-﻿using System.Xml.Linq;
+using System.Xml.Linq;
 using MigraDoc.DocumentObjectModel;
 using MigraDoc.DocumentObjectModel.Tables;
 using static eFakturaViewer.Invoice;
@@ -9,18 +9,25 @@ namespace eFakturaViewer;
 // nahlad zostava jednoduchy. Hlavicka dokladu, rozpis DPH a sucty su v oboch zhodne.
 internal static partial class InvoicePdf
 {
-    static readonly double[] DetailWidths = [12, 25, 18, 39, 18, 12, 17, 17, 20];
-    // Dvojice udajov pod polozkou stoja v troch stlpcoch zlozenych zo stlpcov tabulky.
-    static readonly (int First, int Span)[] DetailSlots = [(0, 3), (3, 2), (5, 4)];
+    static readonly double[] DetailWidths = [25, 20, 45, 17, 11, 16, 19, 25];
+    // Styri dvojice popis/hodnota sa delia o stlpce hlavnej tabulky.
+    static readonly (int First, int Span)[] DetailSlots = [(0, 2), (2, 1), (3, 3), (6, 2)];
+    static readonly (string Key, string Label, int Column, int Order)[] DetailGrid =
+    [
+        ("item_type", "Typ položky", 0, 0), ("origin", "Krajina pôvodu", 0, 1),
+        ("buyer", "Číslo tovaru odb.", 1, 0), ("delivery_party_gln", "Miesto dodania", 2, 0),
+        ("ultimate_customer_gln", "Koncový zákazník", 2, 1), ("store_number_gln", "Predajné miesto", 2, 2),
+        ("ordered_by_gln", "Objednávateľ", 3, 0)
+    ];
     // Dlhsi udaj dostane cely riadok, inak by sa v uzkom stlpci lamal na vela riadkov.
     const int DetailWide = 70, DetailLongest = 400;
 
     static Table DetailItems(Section s)
     {
-        var t = HeaderTable(s, DetailWidths, ["R.", "GTIN", "Č. tovaru dod.", "Názov", "Množstvo", "DPH", "Cena pred zľavou", "Cena", "Bez DPH"]);
+        var t = HeaderTable(s, DetailWidths, ["GTIN", "Č. tovaru dod.", "Názov", "Množstvo", "DPH", "Cena pred zľavou", "Cena", "Bez DPH"]);
         t.LeftPadding = t.RightPadding = Unit.FromMillimeter(1.2); t.Format.Font.Size = 8;
         var head = t.Rows[0]; head.Format.Font.Size = 7; head.TopPadding = 5; head.BottomPadding = 5;
-        for (int i = 1; i < 4; i++) head.Cells[i].Format.Alignment = ParagraphAlignment.Left;
+        for (int i = 0; i < 3; i++) head.Cells[i].Format.Alignment = ParagraphAlignment.Left;
         return t;
     }
 
@@ -32,79 +39,130 @@ internal static partial class InvoicePdf
         var rows = DetailRows(invoice, line);
         var row = table.AddRow(); row.TopPadding = 5; row.BottomPadding = rows.Count > 0 ? 3 : 5; row.Shading.Color = PaperPanel;
         // MigraDoc riadok nedeli; KeepWith udrzi polozku s jej udajmi na jednej strane.
-        row.KeepWith = rows.Count;
+        row.KeepWith = DetailRowCount(rows);
         var name = Value(item, "Name"); if (name == "") name = Value(item, "Description");
-        row.Cells[0].AddParagraph(Wrap(Value(line, "ID"), 6));
-        row.Cells[1].AddParagraph(Wrap(Value(item?.Element(A + "StandardItemIdentification"), "ID"), 14));
-        row.Cells[2].AddParagraph(Wrap(Value(item?.Element(A + "SellersItemIdentification"), "ID"), 10));
-        row.Cells[3].AddParagraph(Wrap(name.Length <= 160 ? name : name[..160] + "…", 14)).Format.Font.Bold = true;
-        row.Cells[4].AddParagraph(Wrap((q?.Value ?? "") + " " + UnitName((string?)q?.Attribute("unitCode")), 10));
-        row.Cells[5].AddParagraph(Wrap(TaxRate(item?.Element(A + "ClassifiedTaxCategory")), 7));
+        row.Cells[0].AddParagraph(Wrap(Value(item?.Element(A + "StandardItemIdentification"), "ID"), 14));
+        row.Cells[1].AddParagraph(Wrap(Value(item?.Element(A + "SellersItemIdentification"), "ID"), 10));
+        row.Cells[2].AddParagraph(Wrap(name.Length <= 160 ? name : name[..160] + "…", 14)).Format.Font.Bold = true;
+        row.Cells[3].AddParagraph(Wrap((q?.Value ?? "") + " " + UnitName((string?)q?.Attribute("unitCode")), 10));
+        row.Cells[4].AddParagraph(Wrap(TaxRate(item?.Element(A + "ClassifiedTaxCategory")), 7));
         // Cenu pred zlavou neprepocitavame; zobrazi sa iba vtedy, ked ju dodavatel v XML uviedol.
         var gross = Value(price?.Element(A + "AllowanceCharge"), "BaseAmount");
-        if (gross != "") row.Cells[6].AddParagraph(Wrap(Money(gross), 9));
-        row.Cells[7].AddParagraph(Wrap(Money(Value(price, "PriceAmount")), 9));
+        if (gross != "") row.Cells[5].AddParagraph(Wrap(Money(gross), 9));
+        row.Cells[6].AddParagraph(Wrap(Money(Value(price, "PriceAmount")), 9));
         var basis = Value(price, "BaseQuantity");
         if (basis != "")
         {
-            var p = row.Cells[7].AddParagraph(Wrap("za " + basis + " " + UnitName((string?)price?.Element(C + "BaseQuantity")?.Attribute("unitCode") ?? (string?)q?.Attribute("unitCode")), 9));
+            var p = row.Cells[6].AddParagraph(Wrap("za " + basis + " " + UnitName((string?)price?.Element(C + "BaseQuantity")?.Attribute("unitCode") ?? (string?)q?.Attribute("unitCode")), 9));
             p.Format.Font.Size = 6.5; p.Format.Font.Color = Muted;
         }
-        row.Cells[8].AddParagraph(Wrap(Money(Value(line, "LineExtensionAmount")), 11)).Format.Font.Bold = true;
-        for (int c = 4; c < 9; c++) row.Cells[c].Format.Alignment = ParagraphAlignment.Right;
+        row.Cells[7].AddParagraph(Wrap(Money(Value(line, "LineExtensionAmount")), 11)).Format.Font.Bold = true;
+        for (int c = 3; c < 8; c++) row.Cells[c].Format.Alignment = ParagraphAlignment.Right;
         Row last = row;
-        foreach (var fields in rows)
+        for (int n = 0; n < rows.Count; n++)
         {
-            last = table.AddRow(); last.TopPadding = 1; last.BottomPadding = 1; last.Format.Font.Size = 7.5;
-            bool wide = fields.Count == 1 && fields[0].Label.Length + fields[0].Value.Length > DetailWide;
-            for (int i = 0; i < DetailSlots.Length; i++)
+            var fields = rows[n];
+            var group = fields[0].Group;
+            if (n > 0 && fields[0].Group == 1 && rows[n - 1][0].Group == 0)
             {
-                var (first, span) = wide ? (0, DetailWidths.Length) : DetailSlots[i];
-                var cell = last.Cells[first]; cell.MergeRight = span - 1;
-                if (i < fields.Count)
+                var gap = table.AddRow();
+                gap.Cells[0].MergeRight = DetailWidths.Length - 1;
+                gap.HeightRule = RowHeightRule.Exactly;
+                gap.Height = 2.5;
+            }
+            last = table.AddRow(); last.TopPadding = 1; last.BottomPadding = 1;
+            last.Format.Font.Size = group == 0 ? 6.3 : 7;
+            bool firstRow = n == 0 || rows[n - 1][0].Group != group;
+            bool lastRow = n == rows.Count - 1 || rows[n + 1][0].Group != group;
+            if (firstRow) last.TopPadding = 3;
+            if (lastRow) last.BottomPadding = 3;
+            if (group < 2)
+            {
+                void Edge(Border border) { border.Width = 0.4; border.Color = Line; border.Visible = true; }
+                Edge(last.Cells[0].Borders.Left); Edge(last.Cells[DetailWidths.Length - 1].Borders.Right);
+                if (firstRow) Edge(last.Borders.Top);
+                if (lastRow) Edge(last.Borders.Bottom);
+            }
+            if (group == 0)
+                foreach (var (first, span) in DetailSlots) last.Cells[first].MergeRight = span - 1;
+            else if (group == 1 || fields.Count == 1) last.Cells[0].MergeRight = 7;
+            else { last.Cells[0].MergeRight = 2; last.Cells[3].MergeRight = 4; }
+            foreach (var f in fields)
+            {
+                int col = group == 0 ? DetailSlots[f.Column].First : f.Column * 3;
+                var p = last.Cells[col].AddParagraph();
+                p.AddFormattedText(f.Label + ":").Color = Muted;
+                if (group < 2)
                 {
-                    var p = cell.AddParagraph(); p.AddFormattedText(fields[i].Label + ": ").Color = Muted;
-                    p.AddText(Wrap(fields[i].Value, wide ? 40 : 16));
+                    p.Format.AddTabStop(Unit.FromMillimeter(group == 0 ? 21 : 44));
+                    p.AddTab();
                 }
-                if (wide) break;
+                else p.AddText(" ");
+                p.AddText(Wrap(f.Value, group == 0 ? 14 : fields.Count == 1 ? 40 : 22));
             }
         }
-        if (last != row) last.BottomPadding = 4;
         last.Borders.Bottom.Width = 0.4; last.Borders.Bottom.Color = Line; last.Borders.Bottom.Visible = true;
         return name.Length > 160 ? name : null;
     }
 
-    // Rozlozenie udajov do riadkov pouziva kreslenie aj odhad poctu stran, aby sa nerozisli.
-    internal static List<List<(string Label, string Value)>> DetailRows(Invoice invoice, XElement line)
+    internal record struct DetailField(string Label, string Value, int Group = 2, int Column = 0);
+    // Medzera medzi ramcekmi sa pocita aj do limitu a pri deleni stran.
+    internal static int DetailRowCount(List<List<DetailField>> rows) =>
+        rows.Count + (rows.Any(r => r[0].Group == 0) && rows.Any(r => r[0].Group == 1) ? 1 : 0);
+
+    internal static List<List<DetailField>> DetailRows(Invoice invoice, XElement line)
     {
-        var rows = new List<List<(string Label, string Value)>>(); List<(string, string)>? open = null;
-        foreach (var field in DetailFields(invoice, line))
+        var fields = DetailValues(invoice, line);
+        var rows = new List<List<DetailField>>();
+        // Chybajuce polia nezaberaju vlastny riadok, stlpce vsak nemenia polohu.
+        foreach (var field in DetailGrid)
         {
-            if (field.Label.Length + field.Value.Length > DetailWide) { rows.Add([field]); open = null; continue; }
-            if (open == null || open.Count == DetailSlots.Length) rows.Add(open = []);
-            open.Add(field);
+            int index = field.Order;
+            foreach (var value in fields.Where(f => f.Key == field.Key))
+            {
+                while (index < rows.Count && rows[index].Any(f => f.Column == field.Column)) index++;
+                while (rows.Count <= index) rows.Add([]);
+                rows[index++].Add(new(field.Label, value.Value, 0, field.Column));
+            }
+            fields.RemoveAll(f => f.Key == field.Key);
+        }
+        rows.RemoveAll(r => r.Count == 0);
+        foreach (var key in new[] { "buyer_order_number", "delivery_note_number" })
+        {
+            foreach (var f in fields.Where(f => f.Key == key)) rows.Add([new(f.Label, f.Value, 1)]);
+            fields.RemoveAll(f => f.Key == key);
+        }
+        List<DetailField>? open = null;
+        foreach (var f in fields)
+        {
+            if (f.Label.Length + f.Value.Length > DetailWide) { rows.Add([new(f.Label, f.Value)]); open = null; continue; }
+            if (open == null || open.Count == 2) rows.Add(open = []);
+            open.Add(new(f.Label, f.Value, 2, open.Count));
         }
         return rows;
     }
 
     // Vsetky udaje, ktore polozka v XML naozaj obsahuje a nie su uz v stlpcoch tabulky.
     // Prazdne polia sa vynechaju; hodnoty sa neprepocitavaju a text nemeni na cislo.
-    internal static List<(string Label, string Value)> DetailFields(Invoice invoice, XElement line)
+    internal static List<(string Label, string Value)> DetailFields(Invoice invoice, XElement line) =>
+        DetailValues(invoice, line).Select(f => (f.Label, f.Value)).ToList();
+
+    static List<(string Label, string Value, string Key)> DetailValues(Invoice invoice, XElement line)
     {
-        var fields = new List<(string Label, string Value)>(); var item = line.Element(A + "Item");
-        void Add(string label, string value)
+        var fields = new List<(string Label, string Value, string Key)>(); var item = line.Element(A + "Item");
+        void Add(string label, string value, string key = "")
         {
             value = value.Trim(); if (value == "") return;
             // Riadok tabulky sa neda rozdelit cez strany. Cely dlhy text zostava v strome XML.
-            fields.Add((label, value.Length > DetailLongest ? value[..DetailLongest] + "…" : value));
+            fields.Add((label, value.Length > DetailLongest ? value[..DetailLongest] + "…" : value, key));
         }
-        Add("Číslo tovaru odb.", Value(item?.Element(A + "BuyersItemIdentification"), "ID"));
-        Add("Krajina pôvodu", Value(item?.Element(A + "OriginCountry"), "IdentificationCode"));
+        Add("Číslo tovaru odb.", Value(item?.Element(A + "BuyersItemIdentification"), "ID"), "buyer");
+        Add("Krajina pôvodu", Value(item?.Element(A + "OriginCountry"), "IdentificationCode"), "origin");
         foreach (var property in item?.Elements(A + "AdditionalItemProperty") ?? [])
         {
             var name = Value(property, "Name").Trim(); var value = Value(property, "Value");
             // Nezname doplnky zachovame pod povodnym nazvom, rovnako ako v strome XML.
-            if (invoice.Mapping.Lookup.TryGetValue(name, out var known)) Add(known.Label, known.Type == "date" ? Date(value) : value);
+            if (invoice.Mapping.Lookup.TryGetValue(name, out var known)) Add(known.Label, known.Type == "date" ? Date(value) : value, name);
             else if (name != "") Add(name, value);
         }
         foreach (var code in item?.Elements(A + "CommodityClassification").Elements(C + "ItemClassificationCode") ?? [])
@@ -129,7 +187,7 @@ internal static partial class InvoicePdf
     internal static long DetailTableRows(Invoice invoice, CancellationToken token)
     {
         long rows = 0;
-        foreach (var line in invoice.Lines) { token.ThrowIfCancellationRequested(); rows += 1 + DetailRows(invoice, line).Count; }
+        foreach (var line in invoice.Lines) { token.ThrowIfCancellationRequested(); rows += 1 + DetailRowCount(DetailRows(invoice, line)); }
         return rows;
     }
 
