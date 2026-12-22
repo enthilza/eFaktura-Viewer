@@ -21,7 +21,10 @@ internal static partial class InvoicePdf
     // Na stranu sa zmesti najviac 27 riadkov, preto 160 poloziek tychto 5 stran vzdy zaplni
     // a strany su zhodne s uplnym nahladom okrem celkoveho poctu stran v pate.
     internal const int QuickThreshold = 500, QuickLines = 160, QuickPages = 5;
-    internal static byte[] Create(Invoice invoice, CancellationToken token, bool quick = false)
+    // Podrobna polozka bez doplnkovych udajov je nizsia nez riadok jednoducheho nahladu
+    // (najviac 44 na stranu), preto patim stranam rychleho nahladu zodpoveda viac poloziek.
+    internal const int QuickDetailLines = 300;
+    internal static byte[] Create(Invoice invoice, CancellationToken token, bool quick = false, bool detailed = false)
     {
         var d = new Document(); d.Info.Title = (invoice.Credit ? "Dobropis " : "Faktúra ") + invoice.Number;
         d.Info.Author = "eFaktura Viewer";
@@ -36,7 +39,7 @@ internal static partial class InvoicePdf
         var s = d.AddSection(); s.PageSetup.PageFormat = PageFormat.A4;
         s.PageSetup.LeftMargin = Unit.FromMillimeter(16); s.PageSetup.RightMargin = Unit.FromMillimeter(16);
         s.PageSetup.TopMargin = Unit.FromMillimeter(14); s.PageSetup.BottomMargin = Unit.FromMillimeter(17);
-        var footer = s.Footers.Primary.AddParagraph("eFaktura Viewer · Náhľad z XML");
+        var footer = s.Footers.Primary.AddParagraph(detailed ? "eFaktura Viewer · Podrobný náhľad z XML" : "eFaktura Viewer · Náhľad z XML");
         footer.Format.Font.Size = 7; footer.Format.Font.Color = Muted;
         footer.Format.TabStops.AddTabStop(Unit.FromMillimeter(178), TabAlignment.Right);
         footer.AddTab(); footer.AddPageField(); if (!quick) { footer.AddText(" / "); footer.AddNumPagesField(); }
@@ -65,12 +68,18 @@ internal static partial class InvoicePdf
         }
         Payments(s, invoice, token);
         References(s, r, token);
-        s.AddParagraph("POLOŽKY FAKTÚRY  /  " + invoice.Lines.Count(), StyleNames.Heading2);
+        s.AddParagraph("POLOŽKY FAKTÚRY  /  " + invoice.Lines.Count() + (detailed ? "  /  " + invoice.Currency : ""), StyleNames.Heading2);
         Table? items = null;
-        foreach (var line in quick ? invoice.Lines.Take(QuickLines) : invoice.Lines)
+        foreach (var line in quick ? invoice.Lines.Take(detailed ? QuickDetailLines : QuickLines) : invoice.Lines)
         {
             token.ThrowIfCancellationRequested();
             if (items != null && items.Rows.Count > ItemsPerTable) items = null;
+            if (detailed)
+            {
+                items ??= DetailItems(s);
+                if (DetailItem(items, invoice, line) is { } full) { Small(s, "Úplný názov položky " + Value(line, "ID") + ": " + full, token); items = null; }
+                continue;
+            }
             items ??= Items(s, invoice.Currency);
             var item = line.Element(A + "Item"); var price = line.Element(A + "Price");
             var q = line.Element(C + (invoice.Credit ? "CreditedQuantity" : "InvoicedQuantity"));
@@ -103,7 +112,7 @@ internal static partial class InvoicePdf
             if (notes.Length > 0) s.AddParagraph("POZNÁMKY", StyleNames.Heading2);
             foreach (var note in notes) Small(s, note, token);
             Gap(s, 10);
-            var source = s.AddParagraph("Zjednodušený náhľad. Úplné údaje sú v XML; náhľad neoveruje platnosť BIS.");
+            var source = s.AddParagraph((detailed ? "Podrobný náhľad položiek." : "Zjednodušený náhľad.") + " Úplné údaje sú v XML; náhľad neoveruje platnosť BIS.");
             source.Format.Font.Size = 7; source.Format.Font.Color = Muted;
         }
         token.ThrowIfCancellationRequested();

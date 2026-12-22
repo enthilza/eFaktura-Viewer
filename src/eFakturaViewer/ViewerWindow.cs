@@ -119,6 +119,7 @@ internal sealed partial class ViewerWindow : Window
         fitWidthButton = VisualStyle.Button("width", "Prispôsobiť šírke", "Prispôsobiť šírke", () => Fit(FitMode.Width));
         viewing.Children.Add(fitHeightButton); viewing.Children.Add(fitWidthButton);
         viewing.Children.Add(CreateZoomControl());
+        CreateViewButtons();
         renameButton = VisualStyle.Button("rename", "Premenuj", "Premenuje všetky faktúry v priečinku podľa dodávateľa, dátumov, variabilného symbolu a poradového čísla.", () => _ = RenameInvoices());
         attachmentsButton = CreateAttachmentsButton();
         viewing.Children.Add(renameButton); viewing.Children.Add(embeddedSwitch); viewing.Children.Add(attachmentsButton);
@@ -196,6 +197,7 @@ internal sealed partial class ViewerWindow : Window
         tree.Background = Brushes.Transparent; tree.Foreground = Foreground;
         UpdateFitButtons();
         UpdateZoomControl();
+        RefreshViewButtons();
     }
     void SaveSettings() { try { preferences.Save(); } catch (Exception e) { status.Text = "Nastavenia sa neuložili: " + e.Message; } }
     void SchedulePlacementSave() { if (!placementReady || closed) return; placementTimer.Stop(); placementTimer.Start(); }
@@ -217,7 +219,7 @@ internal sealed partial class ViewerWindow : Window
         // Zrusenie je kooperativne a nie kazda operacia ho podporuje. Sequence preto navyse
         // brani starsiemu vysledku, aby po await prepisal novsi dokument v tom istom okne.
         var id = ++sequence; request.Cancel(); request.Dispose(); request = new(); var token = request.Token;
-        files.Clear(); counter.Text = ""; dock.Visibility = Visibility.Collapsed; directoryWarning = ""; currentPath = null; invoice = null; ClearPdf(); tree.Items.Clear(); showingXml = false; brand.SetProfile(null);
+        files.Clear(); counter.Text = ""; dock.Visibility = Visibility.Collapsed; directoryWarning = ""; currentPath = null; invoice = null; ClearPdf(); tree.Items.Clear(); showingXml = false; detailNotice = ""; RefreshViewButtons(); brand.SetProfile(null);
         workflowDirectory = null; RefreshWorkflowButtons(); RefreshAttachmentsButton();
         filename.Text = Path.GetFileName(path); Title = filename.Text + " — eFaktúra Viewer"; status.Text = "Načítavam dokument…";
         sourceChanging = true; sources.Items.Clear(); embeddedSwitch.IsChecked = false; embeddedSwitch.IsEnabled = false; sources.Visibility = Visibility.Collapsed; sourceChanging = false;
@@ -270,11 +272,12 @@ internal sealed partial class ViewerWindow : Window
         brand.PreviewSource.Text = index == 0 ? "Z XML" : "Vložené PDF";
         try
         {
-            byte[] bytes; var quick = false;
+            byte[] bytes; var quick = false; var detail = false; detailNotice = "";
             if (index == 0)
             {
+                detail = await UseDetail(doc, token);
                 quick = doc.Lines.Skip(InvoicePdf.QuickThreshold).Any();
-                bytes = await Generate(doc, quick, token);
+                bytes = await Generate(doc, quick, detail, token);
             }
             else bytes = await Task.Run(() => doc.Attachments[index - 1].Read(), token);
             token.ThrowIfCancellationRequested();
@@ -283,11 +286,13 @@ internal sealed partial class ViewerWindow : Window
             pdfBytes = bytes;
             PdfView view;
             try { view = await PdfView.Open(bytes); }
+            catch (PdfPageLimitException) when (detail) { await RefuseDetail(doc, id); return; }
             catch (PdfPageLimitException) { throw; }
             catch (Exception ex) { throw new InvalidDataException(index == 0 ? "Vygenerované PDF sa nepodarilo zobraziť. Údaje sú dostupné v XML strome. " + ex.Message : "Vložené PDF nie je čitateľné alebo je chránené heslom. Vypnite Vložené PDF pre návrat k náhľadu z XML. " + ex.Message, ex); }
             // Nacitanie PDF moze dobehnut aj po prepnuti dokladu. Nepouzity view musime aj uvolnit.
             if (id != sequence || closed) { view.Dispose(); return; }
-            pdf = view; pdfBytes = bytes; showingXml = false; stage.Children[1].Visibility = Visibility.Collapsed; scroll.Visibility = Visibility.Visible;
+            if (detail && view.Document.PageCount > DetailPageLimit) { view.Dispose(); await RefuseDetail(doc, id); return; }
+            pdf = view; pdfBytes = bytes; pdfInvoice = doc; pdfDetailed = detail; showingXml = false; RefreshViewButtons(); stage.Children[1].Visibility = Visibility.Collapsed; scroll.Visibility = Visibility.Visible;
             for (uint i = 0; i < pdf.Document.PageCount; i++)
             {
                 // Generovany nahlad je vzdy A4; pri tisickach stran setrime volanie PDF komponentu za kazdu stranu.
@@ -298,20 +303,20 @@ internal sealed partial class ViewerWindow : Window
                 images.Add(image); paper.Add(frame); pages.Children.Add(frame);
             }
             if (quick) { partial = true; loadingFrame = CreateLoadingFrame(); pages.Children.Add(loadingFrame); }
-            LayoutPages(); scroll.ScrollToTop(); status.Text = quick ? PartialStatus : directoryWarning; await RenderVisible();
+            LayoutPages(); scroll.ScrollToTop(); status.Text = IdleStatus(quick); await RenderVisible();
         }
         catch (OperationCanceledException) { }
         catch (Exception e) { if (id == sequence && !closed) { ShowTree(doc.Root, "Náhľad nie je dostupný."); status.Text = Readable(e); } }
     }
     const string PartialStatus = "Rýchly náhľad: prvých 5 strán. Celá faktúra sa načíta pri posune ďalej.";
-    async Task<byte[]> Generate(Invoice doc, bool quick, CancellationToken token)
+    async Task<byte[]> Generate(Invoice doc, bool quick, bool detail, CancellationToken token)
     {
         await generation.WaitAsync(token);
         try
         {
             return await Task.Run(() =>
             {
-                var created = InvoicePdf.Create(doc, token, quick);
+                var created = InvoicePdf.Create(doc, token, quick, detail);
                 // Model velkej zbernej faktury ma stovky MB. Uvolnime ho hned, nie az pri dalsom nahodnom zbere.
                 if (created.Length > 1024 * 1024) { System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce; GC.Collect(); }
                 return created;
@@ -339,13 +344,19 @@ internal sealed partial class ViewerWindow : Window
         loadingSpin?.BeginAnimation(RotateTransform.AngleProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 360, TimeSpan.FromSeconds(1)) { RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever });
         try
         {
-            var bytes = await Generate(doc, false, token);
+            var detail = pdfDetailed;
+            var bytes = await Generate(doc, false, detail, token);
             token.ThrowIfCancellationRequested();
             if (id != sequence || closed) return;
+            PdfView view;
+            try { view = await PdfView.Open(bytes); }
+            // Skutocny pocet stran podrobneho nahladu je znamy az teraz; vratime sa k jednoduchemu.
+            catch (PdfPageLimitException) when (detail) { await RefuseDetail(doc, id); return; }
             // Od tejto chvile je na export k dispozicii cely dokument, aj keby presiahol limit stran nahladu.
-            pdfBytes = bytes; partial = false;
-            var view = await PdfView.Open(bytes);
+            catch (PdfPageLimitException) { pdfBytes = bytes; partial = false; throw; }
             if (id != sequence || closed) { view.Dispose(); return; }
+            if (detail && view.Document.PageCount > DetailPageLimit) { view.Dispose(); await RefuseDetail(doc, id); return; }
+            pdfBytes = bytes; partial = false;
             // Pozicia sa zapamata v bodoch: po skoku na koniec by WPF inak zostal na konci predlzeneho dokumentu.
             var offset = scroll.VerticalOffset;
             var old = pdf; pdf = view; if (old != null) _ = DisposeLater(old);
@@ -358,7 +369,7 @@ internal sealed partial class ViewerWindow : Window
                 var frame = new Border { Background = Brushes.White, Margin = new Thickness(10, 8, 10, 12), Child = image, Tag = 297.0 / 210, Effect = new DropShadowEffect { BlurRadius = 12, ShadowDepth = 2, Opacity = .17 } };
                 images.Add(image); paper.Add(frame); pages.Children.Add(frame);
             }
-            LayoutPages(); scroll.UpdateLayout(); scroll.ScrollToVerticalOffset(offset); status.Text = directoryWarning; await RenderVisible();
+            LayoutPages(); scroll.UpdateLayout(); scroll.ScrollToVerticalOffset(offset); status.Text = IdleStatus(false); await RenderVisible();
         }
         catch (OperationCanceledException) { }
         catch (Exception e) { if (id == sequence && !closed) { partial = false; ShowTree(doc.Root, "Náhľad nie je dostupný."); status.Text = Readable(e); } }
@@ -459,6 +470,7 @@ internal sealed partial class ViewerWindow : Window
         showingXml = true; scroll.Visibility = Visibility.Collapsed; stage.Children[1].Visibility = Visibility.Visible; emptyTitle.Text = title; tree.Items.Clear();
         UpdateZoomControl();
         if (element != null) tree.Items.Add(Node(element)); pageCounter.Text = "";
+        RefreshViewButtons();
     }
     static TreeViewItem Node(XElement e)
     {
@@ -490,6 +502,7 @@ internal sealed partial class ViewerWindow : Window
             foreach (var file in invoice.Files) Item("Otvoriť vo Windows: " + file.Name, () => _ = OpenAttachment(file));
         }
         Item("Kontrola údajov…", ShowInvoiceCheck, brand.Report != null);
+        Item((detailed ? "✓ " : "") + "Podrobnejšie zobrazenie položiek", () => _ = ToggleDetail());
         Item("XML štruktúra", () => { if (invoice != null) ShowTree(invoice.Root, invoice.IsInvoice ? "Údaje XML" : "Toto nie je eFaktúra."); }, invoice != null);
         Item("Uložiť zobrazené PDF…   Ctrl+S", () => _ = SavePdf(), pdfBytes != null);
         Item("Tlačiť…   Ctrl+P", () => _ = Print(), pdf != null);

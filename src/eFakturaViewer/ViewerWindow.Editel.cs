@@ -38,7 +38,8 @@ internal sealed partial class ViewerWindow
             string source = brand.PreviewSource.Text;
             brand.SetProfile(updated.Extended, report);
             brand.PreviewSource.Text = source;
-            if (original.Extended != updated.Extended && !showingXml && embeddedSwitch.IsChecked != true)
+            // Podrobny nahlad nesie popisy vlastnosti z mapovania, preto sa po jeho zmene vytvori znova.
+            if ((original.Extended != updated.Extended || pdfDetailed) && !showingXml && embeddedSwitch.IsChecked != true)
                 await SelectSource(0);
         }
         catch (OperationCanceledException) { }
