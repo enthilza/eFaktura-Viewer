@@ -27,7 +27,7 @@ internal sealed partial class ViewerWindow : Window
     readonly TextBlock filename = new(), counter = new(), status = new(), pageCounter = new(), emptyTitle = new();
     readonly ComboBox sources = new() { Height = 34, Margin = new Thickness(8, 0, 8, 8), Visibility = Visibility.Collapsed };
     readonly CheckBox embeddedSwitch = new() { Content = "Vložené PDF", IsEnabled = false, Opacity = .4, Margin = new Thickness(16, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center, ToolTip = "Zobraziť pôvodné PDF uložené v XML" };
-    readonly Button fitHeightButton, fitWidthButton, updateButton, renameButton, attachmentsButton;
+    readonly Button fitHeightButton, fitWidthButton, updateButton, maximizeButton, renameButton, attachmentsButton;
     readonly TextBlock updateDot = new() { Text = "•", Margin = new Thickness(5, 0, 0, 0), Visibility = Visibility.Collapsed };
     readonly TreeView tree = new() { BorderThickness = new Thickness(0), Padding = new Thickness(12) };
     readonly StackPanel xmlPanel = new();
@@ -107,6 +107,9 @@ internal sealed partial class ViewerWindow : Window
         updateButton = Button("⟳", "Aktualizovať aplikáciu", () => _ = CheckUpdates(true)); headerTools.Children.Add(updateButton);
         ((StackPanel)updateButton.Content).Children.Add(updateDot);
         headerTools.Children.Add(Button("⋯", "Ďalšie nástroje", () => { var m = Menu(); m.PlacementTarget = headerTools; m.Placement = PlacementMode.Bottom; m.IsOpen = true; }));
+        maximizeButton = Button("□", "Maximalizovať", ToggleMaximize); headerTools.Children.Add(maximizeButton);
+        // Ulozena maximalizacia sa moze obnovit skor, nez sa prihlasi tato obsluha.
+        StateChanged += (_, _) => RefreshMaximizeButton(); Loaded += (_, _) => RefreshMaximizeButton();
         headerTools.Children.Add(Button("×", "Zavrieť (Esc)", () => Close()));
         root.Children.Add(header);
         // Pri mnohych cieloch sa posuva iba horna lista, aby nevytlacila dokument z okna.
@@ -129,7 +132,7 @@ internal sealed partial class ViewerWindow : Window
         {
             if (!CanDragHeader(e.OriginalSource as DependencyObject, e.GetPosition(this))) return;
             e.Handled = true;
-            if (e.ClickCount == 2) WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+            if (e.ClickCount == 2) ToggleMaximize();
             else if (e.ButtonState == MouseButtonState.Pressed) DragMove();
         };
         Grid.SetRow(stage, 1); root.Children.Add(stage); scroll.Content = pages; stage.Children.Add(scroll);
@@ -181,10 +184,18 @@ internal sealed partial class ViewerWindow : Window
     static SolidColorBrush B(string hex) => new((Color)ColorConverter.ConvertFromString(hex));
     Button Button(string text, string tip, Action action)
     {
-        var icon = text switch { "☼" => "theme", "⟳" => "update", "⋯" => "more", "×" => "close", "‹" => "left", "›" => "right", "−" => "minus", "+" => "plus", _ => "width" };
+        var icon = text switch { "☼" => "theme", "⟳" => "update", "⋯" => "more", "×" => "close", "□" => "maximize", "‹" => "left", "›" => "right", "−" => "minus", "+" => "plus", _ => "width" };
         var b = VisualStyle.Button(icon, "", tip, action); buttons.Add(b); return b;
     }
     void ToggleTheme() { preferences.Light = !preferences.Light; SaveSettings(); Theme(); }
+    void ToggleMaximize() => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    void RefreshMaximizeButton()
+    {
+        bool maximized = WindowState == WindowState.Maximized; var tip = maximized ? "Obnoviť veľkosť" : "Maximalizovať";
+        VisualStyle.SetIcon(maximizeButton, maximized ? "restore" : "maximize");
+        maximizeButton.ToolTip = tip; System.Windows.Automation.AutomationProperties.SetName(maximizeButton, tip);
+    }
+    internal Button MaximizeButtonForTest => maximizeButton;
     void Theme()
     {
         var light = preferences.Light; VisualStyle.Apply(light); Foreground = VisualStyle.Brush("Text");

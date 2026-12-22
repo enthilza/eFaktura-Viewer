@@ -71,8 +71,14 @@ internal static class PreferenceTests
             await maximized.OpenPath(Path.Combine(examples, "01_zaklad.xml"));
             Check(maximized.CurrentFit == ViewerWindow.FitMode.Manual && Math.Abs(pageWidth - maximized.PageWidth) < .1, "Rucny zoom sa obnovi aj v novom okne");
             Check(maximized.ZoomPercentForTest == "175 %" && maximized.ZoomSliderForTest.Value == 175, "Ulozena hodnota posuvnika sa obnovi aj v zahlavi");
-            maximized.WindowState = WindowState.Normal; await Settle(maximized);
+            var toggle = maximized.MaximizeButtonForTest;
+            Check(toggle.IsVisible && (string)toggle.ToolTip == "Obnoviť veľkosť", "Tlacidlo v zahlavi ukazuje pri maximalizovanom okne obnovenie velkosti");
+            toggle.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); await Settle(maximized);
+            Check(maximized.WindowState == WindowState.Normal && (string)toggle.ToolTip == "Maximalizovať", "Tlacidlo v zahlavi vrati okno z maximalizacie");
             Check(Near(normal, WindowPlacement.Capture(maximized)!), "Obnovenie z maximalizacie zachova normalne rozmery a polohu");
+            toggle.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); await Settle(maximized);
+            Check(maximized.WindowState == WindowState.Maximized, "Tlacidlo v zahlavi maximalizuje okno");
+            toggle.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); await Settle(maximized);
             maximized.ZoomSliderForTest.Value = 183;
             maximized.Close();
             Check(Math.Abs(Preferences.Load().Zoom - 1.83) < .001, "Okamzite zatvorenie dokonci cakajuce ulozenie lupy");

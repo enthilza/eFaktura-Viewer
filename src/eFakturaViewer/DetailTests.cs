@@ -40,7 +40,7 @@ internal static class DetailTests
         Check(!fields.Any(x => x.Label == "prazdny_udaj") && fields.Single(x => x.Label == "dlhy_udaj").Value.Length == 401, "Prazdne polia sa vynechaju a mimoriadne dlhy udaj sa skrati");
         var rows = InvoicePdf.DetailRows(full, full.Lines.First());
         Check(rows.All(r => r.Count is >= 1 and <= 4) && rows.Any(r => r.Count == 1 && r[0].Label == "dlhy_udaj") && rows.Sum(r => r.Count) == fields.Count &&
-            InvoicePdf.DetailTableRows(full, default) == 2 + rows.Count, "Udaje sa rozlozia najviac po štyroch na riadok a dlhy udaj ma vlastny riadok");
+            InvoicePdf.DetailTableRows(full, default) == InvoicePdf.DetailItemRows + InvoicePdf.DetailRowCount(rows), "Udaje sa rozlozia najviac po štyroch na riadok a dlhy udaj ma vlastny riadok");
         Check(rows[0].Select(f => f.Label).SequenceEqual(["Typ položky", "Číslo tovaru odb.", "Miesto dodania", "Objednávateľ"]) &&
             rows[1].Any(f => f.Column == 2 && f.Label == "Koncový zákazník") &&
             rows[2].Single().Label == "Predajné miesto" && rows[3].Single().Value == "0000000000123" &&
@@ -91,6 +91,8 @@ internal static class DetailTests
 
             await window.OpenPath(longPath);
             Check(window.DetailedForTest && window.PartialForTest && window.PageFramesForTest == InvoicePdf.QuickPages, "Dlha faktura sa aj podrobne otvori rychlym nahladom");
+            // Snimka viacerych poloziek pod sebou sluzi na kontrolu medzery pred polozkou.
+            if (canRender) await window.Capture(Path.Combine(output, "viewer-detail-items.png"), true);
             await window.LoadFull();
             Check(window.DetailedForTest && !window.PartialForTest && window.PageFramesForTest == (int)richDetail, "Po docitani je v okne cely podrobny nahlad");
             // Limity su v teste znizene; skutocne hranice by potrebovali gigabajty pamate.

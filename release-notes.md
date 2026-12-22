@@ -1,11 +1,8 @@
-# eFaktura Viewer 1.5.1
+# eFaktura Viewer 1.5.2
 
-## Prehľadnejšie položky faktúry
+## Oddelené položky a maximalizácia okna
 
-V režime **Podrobnejšie zobrazenie** sa tabuľka začína stĺpcom GTIN. Stĺpec „R.“ sme odstránili.
+- V režime **Podrobnejšie zobrazenie** je pred každou položkou medzera, takže je hneď vidieť, kde sa začína nová položka. Medzera je aj pri tlači a v uloženom PDF.
+- V záhlaví okna pribudlo vedľa zavretia tlačidlo na maximalizáciu. Druhým kliknutím sa okno vráti do pôvodnej veľkosti. Dvojklik na záhlavie funguje ako doteraz.
 
-- Pod každou položkou sú údaje o tovare, dodaní a objednávateľovi rozdelené do štyroch skupín.
-- Miesto dodania, koncový zákazník a predajné miesto sú zarovnané pod sebou.
-- Číslo objednávky zákazníka a číslo dodacieho listu nájdete v samostatnom rámčeku. Úvodné nuly zostávajú zachované.
-
-Nové rozloženie sa používa aj pri tlači a ukladaní podrobného náhľadu do PDF. Jednoduchý náhľad a vložené PDF zostávajú bez zmeny.
+Jednoduchý náhľad a vložené PDF zostávajú bez zmeny.

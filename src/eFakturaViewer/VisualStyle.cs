@@ -41,8 +41,15 @@ internal static class VisualStyle
         if (label.Length > 0) { var text = new TextBlock { Text = label, FontSize = 12, VerticalAlignment = VerticalAlignment.Center }; text.SetBinding(TextBlock.ForegroundProperty, new Binding("Foreground") { Source = button }); row.Children.Add(text); }
         button.Content = row; button.Click += (_, _) => action(); System.Windows.Automation.AutomationProperties.SetName(button, tooltip); return button;
     }
+    // Vymeni kresbu ikony v uz vytvorenom tlacidle, napr. pri zmene stavu okna.
+    internal static void SetIcon(Button button, string icon)
+    {
+        if (button.Content is StackPanel { Children: [Viewbox { Child: Canvas { Children: [System.Windows.Shapes.Path shape] } }, ..] })
+            shape.Data = Geometry.Parse(Paths[icon]);
+    }
     static readonly Dictionary<string, string> Paths = new()
     {
+        ["maximize"] = "M5,5 L19,5 L19,19 L5,19 Z", ["restore"] = "M8,8 L8,5 L19,5 L19,16 L16,16 M5,8 L16,8 L16,19 L5,19 Z",
         ["theme"] = "M12,3 A9,9 0 1 0 21,12 A7,7 0 0 1 12,3 Z", ["update"] = "M20,9 A8,8 0 1 0 20,15 M20,3 L20,9 L14,9",
         ["close"] = "M6,6 L18,18 M18,6 L6,18", ["attach"] = "M17,11 L10,18 A4,4 0 0 1 4.5,12.5 L12,5 A2.8,2.8 0 0 1 16,9 L9,16 A1.2,1.2 0 0 1 7,14 L13.5,7.5", ["left"] = "M15,5 L8,12 L15,19", ["right"] = "M9,5 L16,12 L9,19",
         ["height"] = "M4,3 L20,3 M4,21 L20,21 M12,6 L12,18 M8,10 L12,6 L16,10 M8,14 L12,18 L16,14",

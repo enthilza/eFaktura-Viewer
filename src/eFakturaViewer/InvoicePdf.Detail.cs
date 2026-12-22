@@ -21,6 +21,7 @@ internal static partial class InvoicePdf
     ];
     // Dlhsi udaj dostane cely riadok, inak by sa v uzkom stlpci lamal na vela riadkov.
     const int DetailWide = 70, DetailLongest = 400;
+    const double DetailItemGap = 7;
 
     static Table DetailItems(Section s)
     {
@@ -37,6 +38,15 @@ internal static partial class InvoicePdf
         var item = line.Element(A + "Item"); var price = line.Element(A + "Price");
         var q = line.Element(C + (invoice.Credit ? "CreditedQuantity" : "InvoicedQuantity"));
         var rows = DetailRows(invoice, line);
+        // Medzera oddeli zaciatok polozky od udajov predoslej. Bez KeepWith zostane pri deleni
+        // stran na konci predoslej strany, kde ju nevidno.
+        if (table.Rows.Count > 1)
+        {
+            var space = table.AddRow();
+            space.Cells[0].MergeRight = DetailWidths.Length - 1;
+            space.HeightRule = RowHeightRule.Exactly;
+            space.Height = DetailItemGap;
+        }
         var row = table.AddRow(); row.TopPadding = 5; row.BottomPadding = rows.Count > 0 ? 3 : 5; row.Shading.Color = PaperPanel;
         // MigraDoc riadok nedeli; KeepWith udrzi polozku s jej udajmi na jednej strane.
         row.KeepWith = DetailRowCount(rows);
@@ -184,10 +194,12 @@ internal static partial class InvoicePdf
     // 80 000 riadkov 2,5 GB, 240 000 riadkov 7,1 GB a 61 s. Strop zodpoveda najvacsiemu jednoduchemu
     // nahladu (100 000 poloziek, asi 3 GB), takze podrobne zobrazenie nezvysuje naroky na pocitac.
     internal const int DetailMaxRows = 100000;
+    // Hlavny riadok polozky a medzera pred nou; aj prazdny riadok zabera pamat generovania.
+    internal const int DetailItemRows = 2;
     internal static long DetailTableRows(Invoice invoice, CancellationToken token)
     {
         long rows = 0;
-        foreach (var line in invoice.Lines) { token.ThrowIfCancellationRequested(); rows += 1 + DetailRowCount(DetailRows(invoice, line)); }
+        foreach (var line in invoice.Lines) { token.ThrowIfCancellationRequested(); rows += DetailItemRows + DetailRowCount(DetailRows(invoice, line)); }
         return rows;
     }
 
