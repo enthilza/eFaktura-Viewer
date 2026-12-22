@@ -44,7 +44,8 @@ internal static class SelfTest
             var bytes = await Task.Run(() => InvoicePdf.Create(invoice, CancellationToken.None));
             File.WriteAllBytes(Path.Combine(output, name + ".pdf"), bytes);
             using var view = await PdfView.Open(bytes); var bitmap = await view.Render(0, 800);
-            Check(view.Document.PageCount > 0 && bitmap.PixelWidth == 800, "PDF sa vykresli " + name);
+            // Windows pri mierke zobrazenia nad 100 % vrati viac pixelov s vyssim DPI; sirka v jednotkach WPF zostava 800.
+            Check(view.Document.PageCount > 0 && Math.Abs(bitmap.Width - 800) < 1, "PDF sa vykresli " + name);
         }
         var embedded = Invoice.Load(Path.Combine(examples, "03_s_pdf.xml"), CancellationToken.None);
         Check(embedded.Attachments[0].Read().SequenceEqual(File.ReadAllBytes(Path.Combine(examples, "ukazkove_vlozene.pdf"))), "Vložené PDF bez zmeny bajtov");
@@ -202,6 +203,7 @@ internal static class SelfTest
         await AttachmentTests.Run(output, examples, checks);
         await DetailTests.Run(output, examples, checks, canRender);
         await EditelTests.Run(window, output, examples, checks, canRender);
+        HelpTests.Run(window, checks);
         Check(originals.All(x => x.Value.SequenceEqual(SHA256.HashData(File.ReadAllBytes(x.Key)))), "Vstupne súbory zostali nezmenene");
         if (!canRender) foreach (var p in Directory.GetFiles(output, "viewer-*.png")) File.Delete(p);
         window.Close();

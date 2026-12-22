@@ -1,8 +1,8 @@
-# eFaktura Viewer 1.5.2
+# eFaktura Viewer 1.5.3
 
-## Oddelené položky a maximalizácia okna
+## Videonávody priamo z programu
 
-- V režime **Podrobnejšie zobrazenie** je pred každou položkou medzera, takže je hneď vidieť, kde sa začína nová položka. Medzera je aj pri tlači a v uloženom PDF.
-- V záhlaví okna pribudlo vedľa zavretia tlačidlo na maximalizáciu. Druhým kliknutím sa okno vráti do pôvodnej veľkosti. Dvojklik na záhlavie funguje ako doteraz.
+- V záhlaví okna pribudlo tlačidlo s otáznikom. Otvorí ponuku štyroch krátkych videonávodov: zoznámenie s programom, hromadné premenovanie faktúr, triedenie a presun faktúr do priečinkov a aktualizácia mapovania EDITEL.
+- Každé video trvá menej než minútu a otvorí sa na YouTube v predvolenom prehliadači. Rovnaké položky sú aj v ponuke Ďalšie nástroje.
 
-Jednoduchý náhľad a vložené PDF zostávajú bez zmeny.
+Program pri otvorení videa neodosiela žiadne údaje o faktúrach. Prezeranie, triedenie a kontroly zostávajú bez zmeny.

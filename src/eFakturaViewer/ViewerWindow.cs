@@ -107,6 +107,7 @@ internal sealed partial class ViewerWindow : Window
         updateButton = Button("⟳", "Aktualizovať aplikáciu", () => _ = CheckUpdates(true)); headerTools.Children.Add(updateButton);
         ((StackPanel)updateButton.Content).Children.Add(updateDot);
         headerTools.Children.Add(Button("⋯", "Ďalšie nástroje", () => { var m = Menu(); m.PlacementTarget = headerTools; m.Placement = PlacementMode.Bottom; m.IsOpen = true; }));
+        headerTools.Children.Add(CreateHelpButton());
         maximizeButton = Button("□", "Maximalizovať", ToggleMaximize); headerTools.Children.Add(maximizeButton);
         // Ulozena maximalizacia sa moze obnovit skor, nez sa prihlasi tato obsluha.
         StateChanged += (_, _) => RefreshMaximizeButton(); Loaded += (_, _) => RefreshMaximizeButton();
@@ -184,7 +185,7 @@ internal sealed partial class ViewerWindow : Window
     static SolidColorBrush B(string hex) => new((Color)ColorConverter.ConvertFromString(hex));
     Button Button(string text, string tip, Action action)
     {
-        var icon = text switch { "☼" => "theme", "⟳" => "update", "⋯" => "more", "×" => "close", "□" => "maximize", "‹" => "left", "›" => "right", "−" => "minus", "+" => "plus", _ => "width" };
+        var icon = text switch { "☼" => "theme", "⟳" => "update", "⋯" => "more", "?" => "help", "×" => "close", "□" => "maximize", "‹" => "left", "›" => "right", "−" => "minus", "+" => "plus", _ => "width" };
         var b = VisualStyle.Button(icon, "", tip, action); buttons.Add(b); return b;
     }
     void ToggleTheme() { preferences.Light = !preferences.Light; SaveSettings(); Theme(); }
@@ -525,6 +526,8 @@ internal sealed partial class ViewerWindow : Window
         Item("Aktualizovať mapovanie EDITEL…", () => _ = ManageEditel(), !movingInvoices);
         Item((preferences.CheckUpdates ? "✓ " : "") + "Kontrolovať aktualizácie pri štarte", () => { preferences.CheckUpdates = !preferences.CheckUpdates; if (!preferences.CheckUpdates) { automaticCheck?.Cancel(); automaticOfferTimer.Stop(); } SaveSettings(); });
         Item("Otvárať XML v tejto aplikácii…", Associations);
+        m.Items.Add(new Separator());
+        foreach (var (title, url) in HelpTopics) Item("Video: " + title, () => OpenHelp(url));
         Item("O aplikácii", () => AppDialog.Info(this, "eFaktúra Viewer", "Verzia " + typeof(App).Assembly.GetName().Version!.ToString(3) + "\nLokálny prezerač a triedenie BIS3 a FMCG.\nObsah XML sa nemení. Presun sa vykoná iba na váš pokyn. Náhľad nepotvrdzuje súlad s BIS.\n\nPDFsharp / MigraDoc 6.2.0 (MIT)\nPDF zobrazuje Windows.\nZdrojový kód: github.com/enthilza/eFaktura-Viewer"));
         return m;
     }
@@ -673,6 +676,7 @@ internal sealed partial class ViewerWindow : Window
     }
     internal Grid HeaderForTest => header;
     internal StackPanel HeaderToolsForTest => headerTools;
+    internal ContextMenu MenuForTest() => Menu();
     internal FitMode CurrentFit => fitMode;
     internal bool PageFitsHeight => paper.Count > 0 && paper[0].Height + 20 <= scroll.ActualHeight + 1;
     internal double PageWidth => paper.Count > 0 ? paper[0].Width : 0;
