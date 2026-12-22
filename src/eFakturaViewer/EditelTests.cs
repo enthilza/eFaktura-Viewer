@@ -175,5 +175,17 @@ internal static class EditelTests
         Check(EditelStore.Refresh().Recovered && EditelStore.Current.Active == EditelMap.BuiltIn, "EDITEL pri poskodenej lokalnej kopii pouzije zabudovanu verziu");
         File.Delete(cache);
         EditelStore.Refresh();
+        // Zosit EDITEL 1.9 mal pri poplatkoch vymeneny typ kodu a sumy na jednotku
+        // (opravene v 1.11). Zabudovana kopia preto v tychto styroch riadkoch
+        // zamerne nesleduje zosit 1.9, inak hlasi chybu pri spravnej fakture.
+        string fees = File.ReadAllText(Path.Combine(examples, "02_fmcg.xml"));
+        string Fee(string name, string value) => $"<cac:AdditionalItemProperty><cbc:Name>{name}</cbc:Name><cbc:Value>{value}</cbc:Value></cac:AdditionalItemProperty>";
+        int at = fees.IndexOf("<cac:AdditionalItemProperty>", StringComparison.Ordinal);
+        Invoice WithFees(string perUnit) => Invoice.Parse(System.Text.Encoding.UTF8.GetBytes(fees.Insert(at,
+            Fee("recycling_fee_type", "EE") + Fee("recycling_fee_per_unit", perUnit) + Fee("copyright_fee_type", "AV") + Fee("copyright_fee_per_unit", "1.50"))));
+        Check(EditelStore.Current.Active == EditelMap.BuiltIn && !InvoiceCheck.Run(WithFees("0.12"), default).Issues.Any(i => i.Area == CheckArea.Editel),
+            "EDITEL zabudovane mapovanie prijme textovy typ poplatku a ciselny poplatok na jednotku");
+        var wrongFee = InvoiceCheck.Run(WithFees("dvanast"), default).Issues.Where(i => i.Area == CheckArea.Editel).ToArray();
+        Check(wrongFee.Length == 1 && wrongFee[0].Path.Contains("recycling_fee_per_unit"), "EDITEL zabudovane mapovanie odmietne neciselny poplatok na jednotku");
     }
 }

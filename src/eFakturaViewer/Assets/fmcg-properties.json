@@ -193,7 +193,7 @@
   },
   {
     "name": "recycling_fee_type",
-    "type": "num",
+    "type": "char",
     "label": "Typ recyklačného poplatku",
     "note": "",
     "source_sheet": "AdditionalItemProperty",
@@ -209,7 +209,7 @@
   },
   {
     "name": "recycling_fee_per_unit",
-    "type": "char",
+    "type": "num",
     "label": "Recyklačný poplatok na jednotku",
     "note": "",
     "source_sheet": "AdditionalItemProperty",
@@ -225,7 +225,7 @@
   },
   {
     "name": "copyright_fee_type",
-    "type": "num",
+    "type": "char",
     "label": "Typ autorského poplatku",
     "note": "",
     "source_sheet": "AdditionalItemProperty",
@@ -241,7 +241,7 @@
   },
   {
     "name": "copyright_fee_per_unit",
-    "type": "char",
+    "type": "num",
     "label": "Autorský poplatok na jednotku",
     "note": "",
     "source_sheet": "AdditionalItemProperty",
