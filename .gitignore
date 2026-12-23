@@ -23,7 +23,6 @@ SESSION.md
 DECISIONS.md
 PROJECT.md
 PROJECT-CONTEXT.md
-.memory-project.json
 *.dpapi
 .secrets/
 /*.exe
